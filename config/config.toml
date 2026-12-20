@@ -28,6 +28,7 @@ cue_volume = 0.08
 
 [asr]
 model_dir = "models/sense-voice"
+lexicon = "config/lexicon.toml"
 num_threads = 4
 language = "auto"
 use_itn = true

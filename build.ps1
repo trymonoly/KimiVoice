@@ -18,6 +18,7 @@ if (-not (Test-Path ".venv\Scripts\python.exe")) {
 
 New-Item -ItemType Directory -Force "dist\KimiVoice\config" | Out-Null
 Copy-Item "config\config.toml" "dist\KimiVoice\config\config.toml" -Force
+Copy-Item "config\lexicon.toml" "dist\KimiVoice\config\lexicon.toml" -Force
 New-Item -ItemType Directory -Force "dist\KimiVoice\models" | Out-Null
 New-Item -ItemType Directory -Force "dist\KimiVoice\tools" | Out-Null
 Copy-Item "tools\download_model.ps1" "dist\KimiVoice\tools\download_model.ps1" -Force

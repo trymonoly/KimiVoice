@@ -22,6 +22,7 @@ Kimi Code 桌面端的**输入框语音按钮**：按 `Ctrl+Space` 说话，停�
 - 点击开始/结束录音，最长 30 秒
 - **说话时面板实时出字**：聆听阶段持续显示部分识别结果，停止后给最终结果
 - SenseVoice int8 本地识别，中英日韩粤，CPU 可用，启动后后台预热
+- **可编辑术语纠正表**：`token / agent / subagent / prompt / MCP / API / JSON` 等常见英文口音误识别会自动纠正；你也可以把新的听错写法加进 `config/lexicon.toml`
 - 识别结果默认**直接填入当前输入框**，不再需要点“填入”；可在输入框里直接修改后按 `Enter`
 - 如果想保留“预览 + 修改窗”的旧流程，设置 `direct_insert = false`
 - 可配置 `auto_send = true` 自动回车发送
@@ -130,6 +131,29 @@ direct_insert = false
 
 此时识别完会先弹预览，点“修改”可以打开编辑窗。
 
+## 英文术语纠正（口音重也能用）
+
+如果 `token / agent / subagent / prompt / MCP / API / JSON` 这类词经常被识别成中文谐音，直接编辑：
+
+```text
+config\lexicon.toml
+```
+
+格式是“左边写识别出来的写法，右边写正确词”：
+
+```toml
+[replace]
+"透肯" = "token"
+"艾真特" = "agent"
+"萨布 agent" = "subagent"
+"杰森" = "JSON"
+```
+
+- 默认已经收了 200+ 条常见谐音/拼错
+- 保存后自动生效；也可以右键麦克风 → “重新加载术语库”
+- 右键 → “打开术语库” 可以直接编辑
+- 这是识别后的精确替换，不会改句子结构；遇到新的错误，把左边那串原样加进去即可
+
 口指令：
 
 - 句尾说“，发送”或“，提交”：识别完直接填入并回车
@@ -181,6 +205,7 @@ auto_send = true
 | `audio.cues` | `true` | 开始/结束提示音 |
 | `audio.cue_volume` | `0.08` | 提示音音量 |
 | `asr.model_dir` | `models/sense-voice` | 模型目录 |
+| `asr.lexicon` | `config/lexicon.toml` | 术语纠正表路径 |
 | `asr.num_threads` | `4` | 识别线程数 |
 | `asr.language` | `auto` | `auto` / `zh` / `en` / `ja` / `ko` / `yue` |
 | `asr.use_itn` | `true` | 数字/时间等文本规范化 |
@@ -249,15 +274,21 @@ powershell -ExecutionPolicy Bypass -File tools\download_model.ps1
 
 确认 `models\sense-voice\model.int8.onnx`、`tokens.txt` 和 `models\silero-vad\silero_vad.onnx` 存在。Silero VAD 缺失时会退回音量 VAD，自动结束会变得不稳定。
 
+**英文术语还是识别错**
+
+- 打开 `config\lexicon.toml`，把这次识别出来的那串字原样写到左边，右边写正确词
+- 保存后自动重载；也可以右键 → “重新加载术语库”
+- 如果错误写法太长或每次都不一样，先把最短的共同片段加进去，再观察
+
 **麦克风打不开**
 
 - Windows 设置 → 隐私 → 麦克风，允许桌面应用访问
 - 在 `config.toml` 里用 `audio.device` 指定设备名
 - 查看日志中的 `无法打开麦克风`
 
-**“填入”失败**
+**直接填入失败 / 旧预览模式点“填入”失败**
 
-- 先手动点一下 Kimi Code 的输入框，再点“填入”
+- 先手动点一下 Kimi Code 的输入框，再试一次
 - 确认 Kimi Code 和伴生程序权限级别一致
 - 伴生程序需要能把 Kimi Code 切到前台
 

@@ -46,6 +46,7 @@ class Config:
     num_threads: int
     language: str
     use_itn: bool
+    lexicon_path: Path
     auto_send: bool
     direct_insert: bool
 
@@ -65,6 +66,9 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
     model_dir = Path(asr.get("model_dir", "models/sense-voice"))
     if not model_dir.is_absolute():
         model_dir = PROJECT_ROOT / model_dir
+    lexicon_path = Path(asr.get("lexicon", "config/lexicon.toml"))
+    if not lexicon_path.is_absolute():
+        lexicon_path = PROJECT_ROOT / lexicon_path
 
     return Config(
         process_name=str(window.get("process_name", "Kimi Code")),
@@ -93,6 +97,7 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         num_threads=int(asr.get("num_threads", 4)),
         language=str(asr.get("language", "auto")),
         use_itn=bool(asr.get("use_itn", True)),
+        lexicon_path=lexicon_path,
         auto_send=bool(inject.get("auto_send", False)),
         direct_insert=bool(inject.get("direct_insert", True)),
     )

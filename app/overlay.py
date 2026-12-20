@@ -50,6 +50,7 @@ from .audio import Recorder
 from .config import CONFIG_PATH, OFFSET_PATH, PROJECT_ROOT, Config
 from .cues import Cues
 from .inject import InjectError, InputInjector
+from .lexicon import Lexicon
 from .postprocess import apply_spoken, format_spoken
 from .vad import SileroVad
 
@@ -852,6 +853,8 @@ class OverlayController(QObject):
             sample_rate=config.sample_rate,
         )
         self.recorder = Recorder(config.sample_rate, config.input_device)
+        self.lexicon = Lexicon(config.lexicon_path)
+        log.info("lexicon loaded: %s entries", self.lexicon.count)
         self.cues = Cues(config.cues, config.cue_volume)
         self._vad = None
         vad_path = Path(config.vad_model)
@@ -941,6 +944,10 @@ class OverlayController(QObject):
         show_action.triggered.connect(self._show_override)
         config_action = menu.addAction("打开配置")
         config_action.triggered.connect(self._open_config)
+        lexicon_action = menu.addAction("打开术语库")
+        lexicon_action.triggered.connect(self._open_lexicon)
+        reload_lexicon_action = menu.addAction("重新加载术语库")
+        reload_lexicon_action.triggered.connect(self._reload_lexicon)
         reset_action = menu.addAction("重置按钮位置")
         reset_action.triggered.connect(self._reset_position)
         menu.addSeparator()
@@ -1138,6 +1145,7 @@ class OverlayController(QObject):
         if generation != self._partial_generation or self._state != STATE_LISTENING:
             return
         text = format_spoken(text or "")
+        text = self.lexicon.apply(text)
         if text:
             self.panel.set_live_text(text)
 
@@ -1250,7 +1258,7 @@ class OverlayController(QObject):
         if not raw:
             self._on_asr_failed("没有识别到文字，请靠近麦克风重试。")
             return
-        text, action = apply_spoken(raw)
+        text, action = apply_spoken(self.lexicon.apply(raw))
         if action == "cancel":
             self._cancel()
             return
@@ -1392,6 +1400,10 @@ class OverlayController(QObject):
         show_action.triggered.connect(self._show_override)
         config_action = menu.addAction("打开配置")
         config_action.triggered.connect(self._open_config)
+        lexicon_action = menu.addAction("打开术语库")
+        lexicon_action.triggered.connect(self._open_lexicon)
+        reload_lexicon_action = menu.addAction("重新加载术语库")
+        reload_lexicon_action.triggered.connect(self._reload_lexicon)
         reset_action = menu.addAction("重置按钮位置")
         reset_action.triggered.connect(self._reset_position)
         menu.addSeparator()
@@ -1434,6 +1446,20 @@ class OverlayController(QObject):
             os.startfile(str(CONFIG_PATH))
         except OSError:
             log.exception("cannot open config")
+
+    def _open_lexicon(self) -> None:
+        path = self.lexicon.path
+        try:
+            if path is not None and path.exists():
+                os.startfile(str(path))
+            else:
+                os.startfile(str(CONFIG_PATH.parent))
+        except OSError:
+            log.exception("cannot open lexicon")
+
+    def _reload_lexicon(self) -> None:
+        self.lexicon.reload()
+        log.info("lexicon reloaded: %s entries", self.lexicon.count)
 
     def _on_tray_activated(self, reason) -> None:
         if reason in (QSystemTrayIcon.ActivationReason.DoubleClick, QSystemTrayIcon.ActivationReason.Trigger):
