@@ -1,6 +1,6 @@
 {
   "name": "kimi-voice",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Kimi Code voice button: silent start on session start",
   "interface": {
     "displayName": "Kimi Voice",

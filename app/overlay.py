@@ -1098,6 +1098,9 @@ class OverlayController(QObject):
             self._start_recording()
         elif self._state == STATE_LISTENING:
             self._stop_recording()
+        elif self._state == STATE_PREVIEW:
+            self._cancel()
+            self._start_recording()
 
     def _register_hotkey(self) -> bool:
         hwnd = int(self.button.winId())
@@ -1156,6 +1159,7 @@ class OverlayController(QObject):
         self._partial_worker = None
 
     def _start_recording(self) -> None:
+        self.hide_timer.stop()
         self._text = ""
         self._preview_auto_send = self.config.auto_send
         self._press_enter = False
@@ -1330,7 +1334,8 @@ class OverlayController(QObject):
         self._inject_worker.start()
 
     def _on_sent(self) -> None:
-        self.button.set_state(STATE_PREVIEW)
+        self._state = STATE_IDLE
+        self.button.set_state(STATE_IDLE)
         if self._press_enter:
             self.panel.show_sent()
             self.hide_timer.start(2500)
