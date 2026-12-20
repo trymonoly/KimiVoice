@@ -19,6 +19,12 @@ silence_ms = 850
 min_speech_ms = 350
 level_threshold = 0.012
 max_seconds = 30
+vad_model = "models/silero-vad/silero_vad.onnx"
+vad_threshold = 0.5
+vad_min_silence_ms = 500
+vad_min_speech_ms = 250
+cues = true
+cue_volume = 0.08
 
 [asr]
 model_dir = "models/sense-voice"
@@ -28,3 +34,4 @@ use_itn = true
 
 [inject]
 auto_send = false
+direct_insert = true

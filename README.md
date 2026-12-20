@@ -1,6 +1,6 @@
 # Kimi Voice
 
-Kimi Code 桌面端的**输入框语音按钮**：点一下说话，识别结果可以手动修改，然后填入当前对话的输入框并发送。
+Kimi Code 桌面端的**输入框语音按钮**：按 `Ctrl+Space` 说话，停顿自动结束，识别结果直接落入当前输入框；可以直接修改，按 `Enter` 发送。
 
 它由一个 Kimi Code 插件和一个本地伴生程序组成：
 
@@ -15,14 +15,17 @@ Kimi Code 桌面端的**输入框语音按钮**：点一下说话，识别结果
 - 无边框编辑窗，可拖动；面板淡入，按钮带光晕/状态环
 - 输入框右上角的悬浮麦克风按钮，默认 44px，可拖动位置并记住
 - `Ctrl+Space` 全局开始/结束录音；被输入法占用时自动尝试 `Ctrl+Shift+Space` / `Ctrl+Alt+Space`，并写入日志
-- **停顿自动结束**：说完停顿约 0.85 秒自动收尾，也可以随时按 `Ctrl+Space` 手动结束
+- **停顿自动结束**：Silero VAD 判断说完停顿约 0.5 秒自动收尾，也可以随时按 `Ctrl+Space` 手动结束
 - **口语标点 / 口指令**：说“逗号、句号、换行”自动转标点；句尾说“，发送”“，填入”直接执行；说“取消”撤回
+- **识别完直接落进输入框**：不再弹预览再点“填入”；文字直接出现在当前输入框，直接改、按 `Enter` 发送
+- 开始/结束有轻微提示音，可关闭
 - 点击开始/结束录音，最长 30 秒
 - **说话时面板实时出字**：聆听阶段持续显示部分识别结果，停止后给最终结果
 - SenseVoice int8 本地识别，中英日韩粤，CPU 可用，启动后后台预热
-- 识别结果预览；点“修改”打开编辑窗，默认全选，改完 `Ctrl+Enter` 确认
-- 默认只“填入输入框”，不自动发送，避免把已有草稿一起发出去；按 `Enter` 发送
+- 识别结果默认**直接填入当前输入框**，不再需要点“填入”；可在输入框里直接修改后按 `Enter`
+- 如果想保留“预览 + 修改窗”的旧流程，设置 `direct_insert = false`
 - 可配置 `auto_send = true` 自动回车发送
+- Silero VAD 自动结束 + 提示音；模型缺失时自动退回音量 VAD
 - 插件 `SessionStart` 静默启动：无控制台、无托盘图标、不抢焦点、180ms 淡入
 - 单实例互斥，多会话触发不会出现多个按钮
 - Kimi Code 关闭 30 秒后自动退出
@@ -51,7 +54,9 @@ KimiVoice 伴生程序
 - Kimi Code 桌面端
 - 源码运行：Python 3.11
 - 麦克风
-- SenseVoice int8 模型（约 239 MB，首次使用前下载）
+- SenseVoice int8 模型（约 239 MB）
+- Silero VAD 模型（约 0.6 MB）
+- 两个模型首次使用前下载，`tools\download_model.ps1` 会一起下好
 
 ## 快速开始（源码）
 
@@ -77,7 +82,7 @@ powershell -ExecutionPolicy Bypass -File tools\download_model.ps1
 ### 使用编译版
 
 1. 从 Releases 下载 `KimiVoice-win64.zip` 并解压
-2. 在解压目录运行 `tools\download_model.ps1`，或把 `models\sense-voice` 复制到解压目录
+2. 在解压目录运行 `tools\download_model.ps1`，或把 `models\sense-voice` 和 `models\silero-vad` 复制到解压目录
 3. 设置环境变量 `KIMI_VOICE_HOME` 指向解压目录
 4. 安装插件：设置 → 插件 → 安装自定义插件 → 选择 `<解压目录>\plugin\kimi-voice`
 5. 双击 `KimiVoice.exe`，或重启 Kimi Code
@@ -110,11 +115,20 @@ setx KIMI_VOICE_HOME "D:\你的路径\KimiVoice"
 
 ## 使用
 
-1. 按 `Ctrl+Space`（或点输入框右上角的麦克风）开始
+1. 按 `Ctrl+Space`（或点输入框右上角的麦克风）开始，会听到一声轻提示音
 2. 说话时面板会实时显示部分文字
-3. 说完停顿约 0.85 秒自动结束；也可以再按 `Ctrl+Space` 立即结束
-4. 预览最终结果；有错点“修改”
-5. 点“填入”，回到输入框按 `Enter` 发送
+3. 说完停顿约 0.5 秒自动结束；也可以再按 `Ctrl+Space` 立即结束
+4. 文字**直接出现在当前输入框**里；直接在输入框修改，按 `Enter` 发送
+5. 句尾说“，发送”会直接填入并回车；“，填入”只填入；说“取消 / 算了”放弃
+
+旧版“预览 + 修改窗”流程仍可用：
+
+```toml
+[inject]
+direct_insert = false
+```
+
+此时识别完会先弹预览，点“修改”可以打开编辑窗。
 
 口指令：
 
@@ -156,15 +170,22 @@ auto_send = true
 | `audio.sample_rate` | `16000` | 采样率 |
 | `audio.device` | 空 | 输入设备名；空为系统默认 |
 | `audio.auto_stop` | `true` | 说完停顿后自动结束 |
-| `audio.silence_ms` | `850` | 停顿多久算结束 |
-| `audio.min_speech_ms` | `350` | 至少说这么久才允许自动结束 |
-| `audio.level_threshold` | `0.012` | 判断“安静”的音量阈值 |
+| `audio.silence_ms` | `850` | 音量 VAD 的静音阈值（Silero 不可用时） |
+| `audio.min_speech_ms` | `350` | 音量 VAD 的最短说话时长（Silero 不可用时） |
+| `audio.level_threshold` | `0.012` | 音量 VAD 的安静阈值（Silero 不可用时） |
 | `audio.max_seconds` | `30` | 单次录音上限 |
+| `audio.vad_model` | `models/silero-vad/silero_vad.onnx` | Silero VAD 模型路径 |
+| `audio.vad_threshold` | `0.5` | Silero VAD 灵敏度 |
+| `audio.vad_min_silence_ms` | `500` | Silero VAD 静音多久算说完 |
+| `audio.vad_min_speech_ms` | `250` | Silero VAD 最短说话时长 |
+| `audio.cues` | `true` | 开始/结束提示音 |
+| `audio.cue_volume` | `0.08` | 提示音音量 |
 | `asr.model_dir` | `models/sense-voice` | 模型目录 |
 | `asr.num_threads` | `4` | 识别线程数 |
 | `asr.language` | `auto` | `auto` / `zh` / `en` / `ja` / `ko` / `yue` |
 | `asr.use_itn` | `true` | 数字/时间等文本规范化 |
 | `inject.auto_send` | `false` | `true` 时填入后自动回车发送 |
+| `inject.direct_insert` | `true` | 识别完直接填入输入框；`false` 走预览/修改窗 |
 
 按钮位置以窗口右/下边缘为基准保存；默认值按 2560×1440 全屏 Kimi 窗口调整，其他窗口尺寸下拖动一次即可，位置会记住。窗口布局变化后可以右键“重置按钮位置”再拖动微调。
 
@@ -185,6 +206,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\download_model.ps1
 Copy-Item -Recurse models\sense-voice dist\KimiVoice\models\sense-voice
+Copy-Item -Recurse models\silero-vad dist\KimiVoice\models\silero-vad
 ```
 
 ## 故障排查
@@ -209,9 +231,15 @@ Copy-Item -Recurse models\sense-voice dist\KimiVoice\models\sense-voice
 
 **说完不停，或者停顿被背景声顶住**
 
-- 当前用的是轻量音量 VAD，不是 Silero 模型；背景视频/音乐声可能让“安静”判断失效
-- 戴耳机、提高 `audio.level_threshold`（例如 `0.02`）通常有效
+- 默认使用 Silero VAD；模型缺失时会退回音量 VAD
+- 确认 `models\silero-vad\silero_vad.onnx` 存在；没有就重新运行 `tools\download_model.ps1`
+- 戴耳机、提高 `audio.level_threshold`（音量 VAD 时有效）通常更稳
 - 也可以把 `audio.auto_stop` 设为 `false`，继续用 `Ctrl+Space` 手动结束
+
+**提示音太吵 / 没有声音**
+
+- `audio.cues = false` 可关闭提示音
+- 没声音通常是默认输出设备不对，和麦克风无关
 
 **识别没反应 / 报模型不存在**
 
@@ -219,7 +247,7 @@ Copy-Item -Recurse models\sense-voice dist\KimiVoice\models\sense-voice
 powershell -ExecutionPolicy Bypass -File tools\download_model.ps1
 ```
 
-确认 `models\sense-voice\model.int8.onnx` 和 `tokens.txt` 存在。
+确认 `models\sense-voice\model.int8.onnx`、`tokens.txt` 和 `models\silero-vad\silero_vad.onnx` 存在。Silero VAD 缺失时会退回音量 VAD，自动结束会变得不稳定。
 
 **麦克风打不开**
 
@@ -246,7 +274,8 @@ powershell -ExecutionPolicy Bypass -File tools\download_model.ps1
 - ASR 模型不随仓库/构建产物分发，需要单独下载
 - 目前没有 TTS 朗读、语音审批等能力
 - 实时文字是“分片离线识别”，不是流式模型；长句时可能比说话慢半拍
-- 自动结束是轻量音量 VAD；背景声较大时可能不触发，按 `Ctrl+Space` 即可
+- 自动结束默认用 Silero VAD；模型缺失时退回音量 VAD，背景声大时可能不触发，按 `Ctrl+Space` 即可
+- 直接填入会追加到输入框现有内容末尾；如果输入框有草稿，先清空再说话
 - 插件 API 没有 UI/麦克风/全局热键能力，因此必须保留伴生程序
 
 ## 隐私

@@ -36,11 +36,18 @@ class Config:
     min_speech_ms: int
     level_threshold: float
     max_seconds: int
+    vad_model: str
+    vad_threshold: float
+    vad_min_silence_ms: int
+    vad_min_speech_ms: int
+    cues: bool
+    cue_volume: float
     model_dir: Path
     num_threads: int
     language: str
     use_itn: bool
     auto_send: bool
+    direct_insert: bool
 
 
 def load_config(path: Path = CONFIG_PATH) -> Config:
@@ -76,9 +83,16 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         min_speech_ms=int(audio.get("min_speech_ms", 350)),
         level_threshold=float(audio.get("level_threshold", 0.012)),
         max_seconds=int(audio.get("max_seconds", 30)),
+        vad_model=str(audio.get("vad_model", "models/silero-vad/silero_vad.onnx")),
+        vad_threshold=float(audio.get("vad_threshold", 0.5)),
+        vad_min_silence_ms=int(audio.get("vad_min_silence_ms", 500)),
+        vad_min_speech_ms=int(audio.get("vad_min_speech_ms", 250)),
+        cues=bool(audio.get("cues", True)),
+        cue_volume=float(audio.get("cue_volume", 0.08)),
         model_dir=model_dir,
         num_threads=int(asr.get("num_threads", 4)),
         language=str(asr.get("language", "auto")),
         use_itn=bool(asr.get("use_itn", True)),
         auto_send=bool(inject.get("auto_send", False)),
+        direct_insert=bool(inject.get("direct_insert", True)),
     )

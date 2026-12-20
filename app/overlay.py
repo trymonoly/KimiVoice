@@ -7,6 +7,7 @@ import os
 import threading
 import time
 from ctypes import wintypes
+from pathlib import Path
 
 from PySide6.QtCore import (
     QEasingCurve,
@@ -46,9 +47,11 @@ from PySide6.QtWidgets import (
 from . import win32
 from .asr import SenseVoiceAsr
 from .audio import Recorder
-from .config import CONFIG_PATH, OFFSET_PATH, Config
+from .config import CONFIG_PATH, OFFSET_PATH, PROJECT_ROOT, Config
+from .cues import Cues
 from .inject import InjectError, InputInjector
 from .postprocess import apply_spoken, format_spoken
+from .vad import SileroVad
 
 log = logging.getLogger(__name__)
 
@@ -849,6 +852,23 @@ class OverlayController(QObject):
             sample_rate=config.sample_rate,
         )
         self.recorder = Recorder(config.sample_rate, config.input_device)
+        self.cues = Cues(config.cues, config.cue_volume)
+        self._vad = None
+        vad_path = Path(config.vad_model)
+        if not vad_path.is_absolute():
+            vad_path = PROJECT_ROOT / vad_path
+        try:
+            self._vad = SileroVad(
+                vad_path,
+                threshold=config.vad_threshold,
+                min_silence_ms=config.vad_min_silence_ms,
+                min_speech_ms=config.vad_min_speech_ms,
+                max_speech_seconds=config.max_seconds,
+                sample_rate=config.sample_rate,
+            )
+            log.info("Silero VAD ready")
+        except Exception as exc:
+            log.warning("Silero VAD unavailable, using energy VAD: %s", exc)
 
         self.button = VoiceButton(config.button_size)
         self.panel = VoicePanel(config.panel_width)
@@ -1139,6 +1159,14 @@ class OverlayController(QObject):
         self._show_panel()
         self._state = STATE_LISTENING
         self.button.set_state(STATE_LISTENING)
+        self.cues.start()
+        QTimer.singleShot(180, self._begin_capture)
+
+    def _begin_capture(self) -> None:
+        if self._state != STATE_LISTENING or self.recorder.recording:
+            return
+        if self._vad is not None:
+            self._vad.reset()
         try:
             self.recorder.start()
         except Exception as exc:
@@ -1161,6 +1189,16 @@ class OverlayController(QObject):
         self.panel.set_time(seconds, self.config.auto_stop)
         if not self.config.auto_stop:
             return
+        if self._vad is not None:
+            try:
+                ended = self._vad.feed(self.recorder.snapshot())
+            except Exception:
+                log.exception("VAD failed; falling back to energy VAD")
+                self._vad = None
+            else:
+                if ended:
+                    self._stop_recording()
+                return
         now = time.monotonic()
         if level >= self.config.level_threshold:
             self._silence_started_at = 0.0
@@ -1188,6 +1226,7 @@ class OverlayController(QObject):
         self._speech_started_at = 0.0
         self._silence_started_at = 0.0
         samples = self.recorder.stop()
+        self.cues.stop()
         self.button.set_level(0.0)
         if samples.size < int(self.config.sample_rate * 0.25):
             self._state = STATE_IDLE
@@ -1221,6 +1260,20 @@ class OverlayController(QObject):
         self._text = text
         self._state = STATE_PREVIEW
         self.button.set_state(STATE_PREVIEW)
+        if self.config.direct_insert:
+            if self.window is None:
+                self._on_asr_failed("未找到 Kimi Code 窗口。")
+                return
+            if action == "fill":
+                self._preview_auto_send = False
+                self._send(force_enter=False)
+            elif action == "send" or self.config.auto_send:
+                self._preview_auto_send = True
+                self._send(force_enter=True)
+            else:
+                self._preview_auto_send = False
+                self._send(force_enter=False)
+            return
         if action == "fill":
             self._preview_auto_send = False
             self.panel.show_preview(text, False)
