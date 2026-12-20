@@ -1,0 +1,25 @@
+[window]
+process_name = "Kimi Code"
+window_title = "Kimi Code"
+margin_right = 870
+margin_bottom = 78
+always_visible = false
+quit_when_kimi_closes = true
+
+[ui]
+button_size = 34
+panel_width = 380
+show_tray = false
+
+[audio]
+sample_rate = 16000
+device = ""
+
+[asr]
+model_dir = "models/sense-voice"
+num_threads = 4
+language = "auto"
+use_itn = true
+
+[inject]
+auto_send = false

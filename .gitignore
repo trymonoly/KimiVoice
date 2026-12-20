@@ -1,0 +1,11 @@
+.venv/
+.cache/
+models/
+runtime/
+__pycache__/
+*.py[cod]
+build/
+*.spec
+
+dist/*
+!dist/kimi-voice.zip
