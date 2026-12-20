@@ -15,6 +15,8 @@ Kimi Code 桌面端的**输入框语音按钮**：点一下说话，识别结果
 - 无边框编辑窗，可拖动；面板淡入，按钮带光晕/状态环
 - 输入框右上角的悬浮麦克风按钮，默认 44px，可拖动位置并记住
 - `Ctrl+Space` 全局开始/结束录音；被输入法占用时自动尝试 `Ctrl+Shift+Space` / `Ctrl+Alt+Space`，并写入日志
+- **停顿自动结束**：说完停顿约 0.85 秒自动收尾，也可以随时按 `Ctrl+Space` 手动结束
+- **口语标点 / 口指令**：说“逗号、句号、换行”自动转标点；句尾说“，发送”“，填入”直接执行；说“取消”撤回
 - 点击开始/结束录音，最长 30 秒
 - **说话时面板实时出字**：聆听阶段持续显示部分识别结果，停止后给最终结果
 - SenseVoice int8 本地识别，中英日韩粤，CPU 可用，启动后后台预热
@@ -110,9 +112,16 @@ setx KIMI_VOICE_HOME "D:\你的路径\KimiVoice"
 
 1. 按 `Ctrl+Space`（或点输入框右上角的麦克风）开始
 2. 说话时面板会实时显示部分文字
-3. 再按 `Ctrl+Space`（或再点一下麦克风）结束
+3. 说完停顿约 0.85 秒自动结束；也可以再按 `Ctrl+Space` 立即结束
 4. 预览最终结果；有错点“修改”
 5. 点“填入”，回到输入框按 `Enter` 发送
+
+口指令：
+
+- 句尾说“，发送”或“，提交”：识别完直接填入并回车
+- 句尾说“，填入”：只填入，不回车
+- 整句说“取消 / 算了”：放弃这次录音
+- 说“逗号 / 句号 / 问号 / 感叹号 / 冒号 / 分号 / 换行”：转成对应标点或换行
 
 按钮操作：
 
@@ -146,6 +155,11 @@ auto_send = true
 | `ui.show_tray` | `false` | 是否显示托盘图标 |
 | `audio.sample_rate` | `16000` | 采样率 |
 | `audio.device` | 空 | 输入设备名；空为系统默认 |
+| `audio.auto_stop` | `true` | 说完停顿后自动结束 |
+| `audio.silence_ms` | `850` | 停顿多久算结束 |
+| `audio.min_speech_ms` | `350` | 至少说这么久才允许自动结束 |
+| `audio.level_threshold` | `0.012` | 判断“安静”的音量阈值 |
+| `audio.max_seconds` | `30` | 单次录音上限 |
 | `asr.model_dir` | `models/sense-voice` | 模型目录 |
 | `asr.num_threads` | `4` | 识别线程数 |
 | `asr.language` | `auto` | `auto` / `zh` / `en` / `ja` / `ko` / `yue` |
@@ -193,6 +207,12 @@ Copy-Item -Recurse models\sense-voice dist\KimiVoice\models\sense-voice
 - 打开 `runtime\logs\app.log` 搜索 `global hotkey`
 - 仍不可用时，点麦克风按钮同样可以开始/结束
 
+**说完不停，或者停顿被背景声顶住**
+
+- 当前用的是轻量音量 VAD，不是 Silero 模型；背景视频/音乐声可能让“安静”判断失效
+- 戴耳机、提高 `audio.level_threshold`（例如 `0.02`）通常有效
+- 也可以把 `audio.auto_stop` 设为 `false`，继续用 `Ctrl+Space` 手动结束
+
 **识别没反应 / 报模型不存在**
 
 ```powershell
@@ -226,6 +246,7 @@ powershell -ExecutionPolicy Bypass -File tools\download_model.ps1
 - ASR 模型不随仓库/构建产物分发，需要单独下载
 - 目前没有 TTS 朗读、语音审批等能力
 - 实时文字是“分片离线识别”，不是流式模型；长句时可能比说话慢半拍
+- 自动结束是轻量音量 VAD；背景声较大时可能不触发，按 `Ctrl+Space` 即可
 - 插件 API 没有 UI/麦克风/全局热键能力，因此必须保留伴生程序
 
 ## 隐私

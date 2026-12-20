@@ -14,6 +14,11 @@ show_tray = false
 [audio]
 sample_rate = 16000
 device = ""
+auto_stop = true
+silence_ms = 850
+min_speech_ms = 350
+level_threshold = 0.012
+max_seconds = 30
 
 [asr]
 model_dir = "models/sense-voice"

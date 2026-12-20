@@ -48,6 +48,7 @@ from .asr import SenseVoiceAsr
 from .audio import Recorder
 from .config import CONFIG_PATH, OFFSET_PATH, Config
 from .inject import InjectError, InputInjector
+from .postprocess import apply_spoken, format_spoken
 
 log = logging.getLogger(__name__)
 
@@ -479,15 +480,19 @@ class VoicePanel(NoActivateMixin, QWidget):
         self.layout().activate()
         self.adjustSize()
 
-    def show_recording(self) -> None:
+    def show_recording(self, auto_stop: bool = True) -> None:
         self._set_dot("#FF5D6C")
         self._title.setText("正在聆听")
-        self._body.setText(f"说话时这里会实时出字，再按 {self._hotkey_label} 或点击结束。")
+        if auto_stop:
+            self._body.setText("说话时这里会实时出字，停顿一下会自动结束。")
+            self._hint.setText("停顿自动结束 · 也可点“取消”放弃")
+        else:
+            self._body.setText(f"说话时这里会实时出字，再按 {self._hotkey_label} 或点击结束。")
+            self._hint.setText("点击“取消”放弃这次录音")
         self._live_title.show()
         self._live.clear()
         self._live.show()
         self._meta.setText("")
-        self._hint.setText("点击“取消”放弃这次录音")
         self._edit.hide()
         self._set_buttons(True, send_enabled=False)
         self._send.setVisible(False)
@@ -591,8 +596,11 @@ class VoicePanel(NoActivateMixin, QWidget):
         self._live_title.hide()
         self._live.hide()
 
-    def set_time(self, seconds: float) -> None:
-        self._hint.setText(f"已录 {seconds:0.1f} 秒 · 再按 {self._hotkey_label} 或点击结束")
+    def set_time(self, seconds: float, auto_stop: bool = True) -> None:
+        if auto_stop:
+            self._hint.setText(f"已录 {seconds:0.1f} 秒 · 停顿自动结束")
+        else:
+            self._hint.setText(f"已录 {seconds:0.1f} 秒 · 再按 {self._hotkey_label} 或点击结束")
 
 
 class DragBar(QWidget):
@@ -867,6 +875,11 @@ class OverlayController(QObject):
         self._partial_worker: PartialWorker | None = None
         self._partial_generation = 0
         self._inject_worker: InjectWorker | None = None
+        self._preview_auto_send = self.config.auto_send
+        self._press_enter = False
+        self._speech_started = False
+        self._speech_started_at = 0.0
+        self._silence_started_at = 0.0
         self._hotkey_id = 1
         self._hotkey_label = ""
         self._hotkey_registered = False
@@ -1104,7 +1117,7 @@ class OverlayController(QObject):
     def _on_partial_done(self, generation: int, text: str) -> None:
         if generation != self._partial_generation or self._state != STATE_LISTENING:
             return
-        text = (text or "").strip()
+        text = format_spoken(text or "")
         if text:
             self.panel.set_live_text(text)
 
@@ -1116,8 +1129,13 @@ class OverlayController(QObject):
 
     def _start_recording(self) -> None:
         self._text = ""
+        self._preview_auto_send = self.config.auto_send
+        self._press_enter = False
+        self._speech_started = False
+        self._speech_started_at = 0.0
+        self._silence_started_at = 0.0
         self.panel.reset_buttons()
-        self.panel.show_recording()
+        self.panel.show_recording(self.config.auto_stop)
         self._show_panel()
         self._state = STATE_LISTENING
         self.button.set_state(STATE_LISTENING)
@@ -1130,14 +1148,34 @@ class OverlayController(QObject):
             self.panel.show_error(str(exc))
             return
         self.level_timer.start()
-        self.max_timer.start(30000)
+        self.max_timer.start(int(self.config.max_seconds * 1000))
         self._partial_generation += 1
         self._partial_timer.start()
 
     def _update_level(self) -> None:
-        self.button.set_level(self.recorder.level)
-        if self._state == STATE_LISTENING:
-            self.panel.set_time(self.recorder.seconds)
+        level = self.recorder.level
+        self.button.set_level(level)
+        if self._state != STATE_LISTENING:
+            return
+        seconds = self.recorder.seconds
+        self.panel.set_time(seconds, self.config.auto_stop)
+        if not self.config.auto_stop:
+            return
+        now = time.monotonic()
+        if level >= self.config.level_threshold:
+            self._silence_started_at = 0.0
+            if not self._speech_started:
+                self._speech_started = True
+                self._speech_started_at = now
+            return
+        if not self._speech_started:
+            return
+        if (now - self._speech_started_at) * 1000 < self.config.min_speech_ms:
+            return
+        if self._silence_started_at == 0.0:
+            self._silence_started_at = now
+        elif (now - self._silence_started_at) * 1000 >= self.config.silence_ms:
+            self._stop_recording()
 
     def _stop_recording(self) -> None:
         if self._state != STATE_LISTENING:
@@ -1146,6 +1184,9 @@ class OverlayController(QObject):
         self.max_timer.stop()
         self._partial_timer.stop()
         self._partial_generation += 1
+        self._speech_started = False
+        self._speech_started_at = 0.0
+        self._silence_started_at = 0.0
         samples = self.recorder.stop()
         self.button.set_level(0.0)
         if samples.size < int(self.config.sample_rate * 0.25):
@@ -1166,27 +1207,47 @@ class OverlayController(QObject):
     def _on_asr_done(self, text: str) -> None:
         if self._state != STATE_PROCESSING:
             return
-        text = (text or "").strip()
-        if not text:
+        raw = (text or "").strip()
+        if not raw:
             self._on_asr_failed("没有识别到文字，请靠近麦克风重试。")
+            return
+        text, action = apply_spoken(raw)
+        if action == "cancel":
+            self._cancel()
+            return
+        if not text:
+            self._on_asr_failed("没有可发送或填入的内容。")
             return
         self._text = text
         self._state = STATE_PREVIEW
         self.button.set_state(STATE_PREVIEW)
-        self.panel.show_preview(text, self.config.auto_send)
-        self._position_panel()
+        if action == "fill":
+            self._preview_auto_send = False
+            self.panel.show_preview(text, False)
+            self._position_panel()
+        elif action == "send":
+            self._preview_auto_send = True
+            self._send(force_enter=True)
+        else:
+            self._preview_auto_send = self.config.auto_send
+            self.panel.show_preview(text, self._preview_auto_send)
+            self._position_panel()
 
     def _on_asr_failed(self, message: str) -> None:
         if self._state != STATE_PROCESSING:
             return
+        self._preview_auto_send = self.config.auto_send
+        self._press_enter = False
         self._state = STATE_IDLE
         self.button.set_state(STATE_IDLE)
         self.panel.show_error(message)
         self._position_panel()
 
-    def _send(self) -> None:
+    def _send(self, force_enter: bool | None = None) -> None:
         if self._state != STATE_PREVIEW or not self._text or self.window is None:
             return
+        press_enter = self._preview_auto_send if force_enter is None else force_enter
+        self._press_enter = press_enter
         self._state = STATE_SENDING
         self.button.set_state(STATE_SENDING)
         self.panel.show_sending()
@@ -1200,7 +1261,7 @@ class OverlayController(QObject):
             self.window.hwnd,
             self._text,
             click_point,
-            self.config.auto_send,
+            press_enter,
         )
         self._inject_worker.done.connect(self._on_sent)
         self._inject_worker.failed.connect(self._on_send_failed)
@@ -1209,7 +1270,7 @@ class OverlayController(QObject):
 
     def _on_sent(self) -> None:
         self.button.set_state(STATE_PREVIEW)
-        if self.config.auto_send:
+        if self._press_enter:
             self.panel.show_sent()
             self.hide_timer.start(2500)
         else:
@@ -1225,7 +1286,7 @@ class OverlayController(QObject):
         dialog.move(self.panel.x() + 24, self.panel.y() + 24)
         accepted = dialog.exec() == QDialog.DialogCode.Accepted
         edited = dialog.text() if accepted else ""
-        self.panel.show_preview(self._text, self.config.auto_send)
+        self.panel.show_preview(self._text, self._preview_auto_send)
         if accepted and edited:
             self._text = edited
             self.panel.update_preview_text(edited)
@@ -1241,6 +1302,11 @@ class OverlayController(QObject):
     def _reset_idle(self) -> None:
         self._partial_timer.stop()
         self._partial_generation += 1
+        self._speech_started = False
+        self._speech_started_at = 0.0
+        self._silence_started_at = 0.0
+        self._preview_auto_send = self.config.auto_send
+        self._press_enter = False
         self._state = STATE_IDLE
         self._text = ""
         self.button.set_state(STATE_IDLE)

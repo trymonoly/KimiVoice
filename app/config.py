@@ -31,6 +31,11 @@ class Config:
     quit_when_kimi_closes: bool
     sample_rate: int
     input_device: str
+    auto_stop: bool
+    silence_ms: int
+    min_speech_ms: int
+    level_threshold: float
+    max_seconds: int
     model_dir: Path
     num_threads: int
     language: str
@@ -66,6 +71,11 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         quit_when_kimi_closes=bool(window.get("quit_when_kimi_closes", True)),
         sample_rate=int(audio.get("sample_rate", 16000)),
         input_device=str(audio.get("device", "")),
+        auto_stop=bool(audio.get("auto_stop", True)),
+        silence_ms=int(audio.get("silence_ms", 850)),
+        min_speech_ms=int(audio.get("min_speech_ms", 350)),
+        level_threshold=float(audio.get("level_threshold", 0.012)),
+        max_seconds=int(audio.get("max_seconds", 30)),
         model_dir=model_dir,
         num_threads=int(asr.get("num_threads", 4)),
         language=str(asr.get("language", "auto")),
