@@ -24,6 +24,12 @@ DWMWA_EXTENDED_FRAME_BOUNDS = 9
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 WM_MOUSEACTIVATE = 0x0021
 MA_NOACTIVATE = 3
+WM_HOTKEY = 0x0312
+MOD_ALT = 0x0001
+MOD_CONTROL = 0x0002
+MOD_SHIFT = 0x0004
+MOD_NOREPEAT = 0x4000
+VK_SPACE = 0x20
 VK_CONTROL = 0x11
 VK_END = 0x23
 VK_RETURN = 0x0D
@@ -127,6 +133,10 @@ user32.mouse_event.argtypes = [
     ctypes.c_void_p,
 ]
 user32.mouse_event.restype = None
+user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+user32.RegisterHotKey.restype = wintypes.BOOL
+user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+user32.UnregisterHotKey.restype = wintypes.BOOL
 
 dwmapi.DwmGetWindowAttribute.argtypes = [
     wintypes.HWND,
@@ -378,6 +388,10 @@ def show_no_activate(hwnd: int) -> None:
     user32.ShowWindow(hwnd, SW_SHOWNOACTIVATE)
 
 
+def restore_window(hwnd: int) -> None:
+    user32.ShowWindow(hwnd, 9)
+
+
 def hide_window(hwnd: int) -> None:
     user32.ShowWindow(hwnd, SW_HIDE)
 
@@ -397,3 +411,11 @@ def keep_topmost(hwnd: int) -> None:
 def bring_to_front(hwnd: int) -> None:
     keep_topmost(hwnd)
     focus_window(hwnd)
+
+
+def register_hotkey(hwnd: int, hotkey_id: int, modifiers: int, vk: int) -> bool:
+    return bool(user32.RegisterHotKey(hwnd, hotkey_id, modifiers, vk))
+
+
+def unregister_hotkey(hwnd: int, hotkey_id: int) -> bool:
+    return bool(user32.UnregisterHotKey(hwnd, hotkey_id))

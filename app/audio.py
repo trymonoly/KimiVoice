@@ -94,6 +94,13 @@ class Recorder:
         samples = np.concatenate(chunks).astype(np.float32, copy=False)
         return _resample(samples, self._actual_rate, self.sample_rate)
 
+    def snapshot(self) -> np.ndarray:
+        with self._lock:
+            if not self._chunks:
+                return np.zeros(0, dtype=np.float32)
+            samples = np.concatenate(self._chunks).astype(np.float32, copy=False)
+        return _resample(samples, self._actual_rate, self.sample_rate)
+
     def cancel(self) -> None:
         self.stop()
         self.level = 0.0

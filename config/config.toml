@@ -1,14 +1,14 @@
 [window]
 process_name = "Kimi Code"
 window_title = "Kimi Code"
-margin_right = 870
-margin_bottom = 78
+margin_right = 860
+margin_bottom = 72
 always_visible = false
 quit_when_kimi_closes = true
 
 [ui]
-button_size = 34
-panel_width = 380
+button_size = 44
+panel_width = 440
 show_tray = false
 
 [audio]

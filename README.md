@@ -11,8 +11,10 @@ Kimi Code 桌面端的**输入框语音按钮**：点一下说话，识别结果
 
 ## 功能
 
-- 输入框右上角的悬浮麦克风按钮，可拖动位置并记住
+- 输入框右上角的悬浮麦克风按钮，默认 44px，可拖动位置并记住
+- `Ctrl+Space` 全局开始/结束录音；被输入法占用时自动尝试 `Ctrl+Shift+Space` / `Ctrl+Alt+Space`，并写入日志
 - 点击开始/结束录音，最长 30 秒
+- **说话时面板实时出字**：聆听阶段持续显示部分识别结果，停止后给最终结果
 - SenseVoice int8 本地识别，中英日韩粤，CPU 可用，启动后后台预热
 - 识别结果预览；点“修改”打开编辑窗，默认全选，改完 `Ctrl+Enter` 确认
 - 默认只“填入输入框”，不自动发送，避免把已有草稿一起发出去；按 `Enter` 发送
@@ -104,10 +106,11 @@ setx KIMI_VOICE_HOME "D:\你的路径\KimiVoice"
 
 ## 使用
 
-1. 点输入框右上角的麦克风
-2. 说话，再点一下结束
-3. 预览识别结果；有错点“修改”
-4. 点“填入”，回到输入框按 `Enter` 发送
+1. 按 `Ctrl+Space`（或点输入框右上角的麦克风）开始
+2. 说话时面板会实时显示部分文字
+3. 再按 `Ctrl+Space`（或再点一下麦克风）结束
+4. 预览最终结果；有错点“修改”
+5. 点“填入”，回到输入框按 `Enter` 发送
 
 按钮操作：
 
@@ -132,12 +135,12 @@ auto_send = true
 |---|---|---|
 | `window.process_name` | `Kimi Code` | Kimi Code 进程名 |
 | `window.window_title` | `Kimi Code` | 窗口标题匹配 |
-| `window.margin_right` | `870` | 按钮距窗口右边缘的默认偏移 |
-| `window.margin_bottom` | `78` | 按钮距窗口下边缘的默认偏移 |
+| `window.margin_right` | `860` | 按钮距窗口右边缘的默认偏移 |
+| `window.margin_bottom` | `72` | 按钮距窗口下边缘的默认偏移 |
 | `window.always_visible` | `false` | 为 `true` 时即使 Kimi 被遮挡也显示按钮 |
 | `window.quit_when_kimi_closes` | `true` | Kimi 关闭 30 秒后退出 |
-| `ui.button_size` | `34` | 按钮直径 |
-| `ui.panel_width` | `380` | 预览面板宽度 |
+| `ui.button_size` | `44` | 按钮直径 |
+| `ui.panel_width` | `440` | 预览/实时面板宽度 |
 | `ui.show_tray` | `false` | 是否显示托盘图标 |
 | `audio.sample_rate` | `16000` | 采样率 |
 | `audio.device` | 空 | 输入设备名；空为系统默认 |
@@ -182,6 +185,12 @@ Copy-Item -Recurse models\sense-voice dist\KimiVoice\models\sense-voice
 - 把 `window.always_visible` 设为 `true` 可强制显示
 - 查看 `runtime\logs\app.log` 是否有 `attached` 和 `ASR model ready`
 
+**Ctrl+Space 没反应**
+
+- 输入法或其他软件可能占用了这个组合键；日志里会写实际注册成功的组合，例如 `Ctrl+Shift+Space`
+- 打开 `runtime\logs\app.log` 搜索 `global hotkey`
+- 仍不可用时，点麦克风按钮同样可以开始/结束
+
 **识别没反应 / 报模型不存在**
 
 ```powershell
@@ -214,6 +223,7 @@ powershell -ExecutionPolicy Bypass -File tools\download_model.ps1
 - Kimi Code 布局大改后可能需要重新拖动按钮
 - ASR 模型不随仓库/构建产物分发，需要单独下载
 - 目前没有 TTS 朗读、语音审批等能力
+- 实时文字是“分片离线识别”，不是流式模型；长句时可能比说话慢半拍
 - 插件 API 没有 UI/麦克风/全局热键能力，因此必须保留伴生程序
 
 ## 隐私

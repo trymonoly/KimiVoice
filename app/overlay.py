@@ -85,6 +85,7 @@ class NoActivateMixin:
 
 class VoiceButton(NoActivateMixin, QWidget):
     clicked = Signal()
+    hotkey = Signal()
     moved = Signal()
     drag_done = Signal()
     context_menu = Signal(QPoint)
@@ -146,10 +147,10 @@ class VoiceButton(NoActivateMixin, QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         size = min(self.width(), self.height())
         center = size / 2.0
-        radius = center - 5.0
+        radius = center - 6.0
 
         if self._state == STATE_LISTENING:
-            pulse = 1.5 + min(4.0, self._level * 6.0) + 1.5 * abs(__import__("math").sin(self._phase))
+            pulse = 1.2 + min(3.0, self._level * 4.0) + 1.0 * abs(__import__("math").sin(self._phase))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(235, 72, 72, 60))
             painter.drawEllipse(
@@ -187,6 +188,16 @@ class VoiceButton(NoActivateMixin, QWidget):
             self._icon,
         )
         painter.end()
+
+    def nativeEvent(self, event_type, message):
+        try:
+            msg = wintypes.MSG.from_address(int(message))
+            if msg.message == win32.WM_HOTKEY:
+                self.hotkey.emit()
+                return True, 0
+        except Exception:
+            pass
+        return super().nativeEvent(event_type, message)
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -243,6 +254,7 @@ class VoicePanel(NoActivateMixin, QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setFixedWidth(width)
+        self._hotkey_label = "Ctrl+Space"
 
         self._title = QLabel("Kimi Voice")
         self._title.setObjectName("title")
@@ -250,6 +262,18 @@ class VoicePanel(NoActivateMixin, QWidget):
         self._body.setObjectName("body")
         self._body.setWordWrap(True)
         self._body.setMinimumWidth(width - 32)
+        self._live = QPlainTextEdit()
+        self._live.setReadOnly(True)
+        self._live.setFixedHeight(92)
+        self._live.setStyleSheet(
+            """
+            QPlainTextEdit {
+                background: #11151b; color: #e7edf7; border: 1px solid #303744;
+                border-radius: 8px; padding: 8px; font-size: 14px;
+            }
+            """
+        )
+        self._live.hide()
         self._meta = QLabel("")
         self._meta.setObjectName("meta")
         self._meta.setWordWrap(True)
@@ -283,6 +307,7 @@ class VoicePanel(NoActivateMixin, QWidget):
         layout.setSpacing(7)
         layout.addWidget(self._title)
         layout.addWidget(self._body)
+        layout.addWidget(self._live)
         layout.addWidget(self._meta)
         layout.addLayout(buttons)
         layout.addWidget(self._hint)
@@ -325,25 +350,36 @@ class VoicePanel(NoActivateMixin, QWidget):
 
     def show_recording(self) -> None:
         self._title.setText("正在聆听")
-        self._body.setText("再次点击麦克风结束，最长 30 秒。")
+        self._body.setText(f"说话时这里会实时出字，再次点击或按 {self._hotkey_label} 结束。")
+        self._live.clear()
+        self._live.show()
         self._meta.setText("")
         self._hint.setText("点击“取消”放弃这次录音")
         self._edit.hide()
         self._set_buttons(True, send_enabled=False)
         self._fit()
 
+    def set_hotkey_label(self, label: str) -> None:
+        self._hotkey_label = label or "Ctrl+Space"
+
     def show_processing(self) -> None:
         self._title.setText("正在识别")
-        self._body.setText("SenseVoice 正在把语音转成文字…")
+        self._body.setText("正在整理最终文字…")
         self._meta.setText("")
         self._hint.setText("")
         self._edit.hide()
         self._set_buttons(False)
         self._fit()
 
+    def set_live_text(self, text: str) -> None:
+        self._live.setPlainText(text)
+        scrollbar = self._live.verticalScrollBar()
+        scrollbar.setValue(scrollbar.maximum())
+
     def show_preview(self, text: str, auto_send: bool = False) -> None:
         self._title.setText("确认后发送" if auto_send else "确认后填入")
         self._body.setText(text if len(text) <= 600 else text[:600] + "…")
+        self._live.hide()
         self._meta.setText("当前对话 · 填入并发送" if auto_send else "当前对话 · 填入输入框")
         self._hint.setText(
             "识别有误可点“修改”；点击“发送”后自动回车"
@@ -362,6 +398,7 @@ class VoicePanel(NoActivateMixin, QWidget):
     def show_sending(self) -> None:
         self._title.setText("正在填入")
         self._body.setText("把文字放进当前对话的输入框…")
+        self._live.hide()
         self._meta.setText("")
         self._edit.hide()
         self._set_buttons(False)
@@ -370,6 +407,7 @@ class VoicePanel(NoActivateMixin, QWidget):
     def show_sent(self) -> None:
         self._title.setText("已发送")
         self._body.setText("语音任务已进入当前对话。")
+        self._live.hide()
         self._meta.setText("当前对话")
         self._hint.setText("")
         self._edit.hide()
@@ -379,6 +417,7 @@ class VoicePanel(NoActivateMixin, QWidget):
     def show_filled(self) -> None:
         self._title.setText("已填入输入框")
         self._body.setText("文字已放进当前对话的输入框。")
+        self._live.hide()
         self._meta.setText("当前对话")
         self._hint.setText("回到输入框按 Enter 发送")
         self._edit.hide()
@@ -388,6 +427,7 @@ class VoicePanel(NoActivateMixin, QWidget):
     def show_error(self, message: str) -> None:
         self._title.setText("出错了")
         self._body.setText(message)
+        self._live.hide()
         self._meta.setText("")
         self._hint.setText("请先点一下输入框，再点“发送”重试")
         self._edit.hide()
@@ -400,6 +440,7 @@ class VoicePanel(NoActivateMixin, QWidget):
         self._send.setText("发送")
         self._send.setEnabled(True)
         self._edit.hide()
+        self._live.hide()
 
     def set_time(self, seconds: float) -> None:
         self._hint.setText(f"已录 {seconds:0.1f} 秒 · 再次点击结束")
@@ -487,6 +528,24 @@ class AsrWorker(QThread):
             self.failed.emit(str(exc))
 
 
+class PartialWorker(QThread):
+    done = Signal(int, str)
+    failed = Signal(int, str)
+
+    def __init__(self, asr: SenseVoiceAsr, samples, generation: int) -> None:
+        super().__init__()
+        self._asr = asr
+        self._samples = samples
+        self._generation = generation
+
+    def run(self) -> None:
+        try:
+            self.done.emit(self._generation, self._asr.transcribe(self._samples))
+        except Exception as exc:
+            log.exception("partial ASR failed")
+            self.failed.emit(self._generation, str(exc))
+
+
 class InjectWorker(QThread):
     done = Signal()
     failed = Signal(str)
@@ -526,6 +585,7 @@ class OverlayController(QObject):
         self.button = VoiceButton(config.button_size)
         self.panel = VoicePanel(config.panel_width)
         self.button.clicked.connect(self._on_button)
+        self.button.hotkey.connect(self._on_hotkey)
         self.button.moved.connect(self._position_panel)
         self.button.drag_done.connect(self._on_drag_done)
         self.button.context_menu.connect(self._show_menu)
@@ -543,7 +603,12 @@ class OverlayController(QObject):
         self._state = STATE_IDLE
         self._offset_right, self._offset_bottom = self._load_offset()
         self._asr_worker: AsrWorker | None = None
+        self._partial_worker: PartialWorker | None = None
+        self._partial_generation = 0
         self._inject_worker: InjectWorker | None = None
+        self._hotkey_id = 1
+        self._hotkey_label = ""
+        self._hotkey_registered = False
         self._text = ""
 
         self.tick_timer = QTimer(self)
@@ -562,6 +627,13 @@ class OverlayController(QObject):
         self.hide_timer = QTimer(self)
         self.hide_timer.setSingleShot(True)
         self.hide_timer.timeout.connect(self._reset_idle)
+
+        self._partial_timer = QTimer(self)
+        self._partial_timer.setInterval(900)
+        self._partial_timer.timeout.connect(self._partial_tick)
+
+        self._hotkey_registered = self._register_hotkey()
+        self.panel.set_hotkey_label(self._hotkey_label or "Ctrl+Space")
 
         self._tray = self._create_tray()
         self._tick(force=True)
@@ -715,6 +787,61 @@ class OverlayController(QObject):
         elif self._state == STATE_LISTENING:
             self._stop_recording()
 
+    def _register_hotkey(self) -> bool:
+        hwnd = int(self.button.winId())
+        candidates = [
+            ("Ctrl+Space", win32.MOD_CONTROL | win32.MOD_NOREPEAT),
+            ("Ctrl+Shift+Space", win32.MOD_CONTROL | win32.MOD_SHIFT | win32.MOD_NOREPEAT),
+            ("Ctrl+Alt+Space", win32.MOD_CONTROL | win32.MOD_ALT | win32.MOD_NOREPEAT),
+        ]
+        for label, modifiers in candidates:
+            if win32.register_hotkey(hwnd, self._hotkey_id, modifiers, win32.VK_SPACE):
+                self._hotkey_label = label
+                log.info("global hotkey registered: %s", label)
+                return True
+            log.warning("global hotkey unavailable: %s", label)
+        log.error("no global hotkey could be registered")
+        return False
+
+    def _on_hotkey(self) -> None:
+        if self.window is not None and self.window.minimized:
+            win32.restore_window(self.window.hwnd)
+        if self._state == STATE_IDLE:
+            self._start_recording()
+        elif self._state == STATE_LISTENING:
+            self._stop_recording()
+
+    def _partial_tick(self) -> None:
+        if self._state != STATE_LISTENING or self._partial_worker is not None:
+            return
+        try:
+            samples = self.recorder.snapshot()
+        except Exception:
+            log.exception("cannot snapshot recording")
+            return
+        if samples.size < int(self.config.sample_rate * 0.7):
+            return
+        worker = PartialWorker(self.asr, samples, self._partial_generation)
+        self._partial_worker = worker
+        worker.done.connect(self._on_partial_done)
+        worker.failed.connect(self._on_partial_failed)
+        worker.finished.connect(self._on_partial_finished)
+        worker.finished.connect(worker.deleteLater)
+        worker.start()
+
+    def _on_partial_done(self, generation: int, text: str) -> None:
+        if generation != self._partial_generation or self._state != STATE_LISTENING:
+            return
+        text = (text or "").strip()
+        if text:
+            self.panel.set_live_text(text)
+
+    def _on_partial_failed(self, generation: int, message: str) -> None:
+        log.warning("partial ASR failed: %s", message)
+
+    def _on_partial_finished(self) -> None:
+        self._partial_worker = None
+
     def _start_recording(self) -> None:
         self._text = ""
         self.panel.reset_buttons()
@@ -732,6 +859,8 @@ class OverlayController(QObject):
             return
         self.level_timer.start()
         self.max_timer.start(30000)
+        self._partial_generation += 1
+        self._partial_timer.start()
 
     def _update_level(self) -> None:
         self.button.set_level(self.recorder.level)
@@ -743,6 +872,8 @@ class OverlayController(QObject):
             return
         self.level_timer.stop()
         self.max_timer.stop()
+        self._partial_timer.stop()
+        self._partial_generation += 1
         samples = self.recorder.stop()
         self.button.set_level(0.0)
         if samples.size < int(self.config.sample_rate * 0.25):
@@ -832,6 +963,8 @@ class OverlayController(QObject):
         self._position_panel()
 
     def _reset_idle(self) -> None:
+        self._partial_timer.stop()
+        self._partial_generation += 1
         self._state = STATE_IDLE
         self._text = ""
         self.button.set_state(STATE_IDLE)
@@ -843,6 +976,8 @@ class OverlayController(QObject):
             self.level_timer.stop()
             self.max_timer.stop()
             self.recorder.cancel()
+        self._partial_timer.stop()
+        self._partial_generation += 1
         self.hide_timer.stop()
         self._reset_idle()
         self._tick()
@@ -897,11 +1032,20 @@ class OverlayController(QObject):
         self._quitting = True
         self.level_timer.stop()
         self.max_timer.stop()
+        self._partial_timer.stop()
         self.tick_timer.stop()
+        if self._hotkey_registered:
+            try:
+                win32.unregister_hotkey(int(self.button.winId()), self._hotkey_id)
+            except Exception:
+                log.exception("cannot unregister hotkey")
         try:
             self.recorder.cancel()
         except Exception:
             pass
+        for worker in (self._partial_worker, self._asr_worker):
+            if worker is not None:
+                worker.wait(1500)
         self._tray.hide()
         self.button.hide()
         self.panel.hide()
