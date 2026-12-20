@@ -6,6 +6,7 @@ import sys
 from ctypes import wintypes
 from logging.handlers import RotatingFileHandler
 
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication
 
 from .config import LOG_DIR, load_config
@@ -50,6 +51,7 @@ def main() -> int:
         return 0
     app = QApplication(sys.argv)
     app.setApplicationName("Kimi Voice")
+    app.setFont(QFont("Microsoft YaHei UI", 9))
     app.setQuitOnLastWindowClosed(False)
     config = load_config()
     controller = OverlayController(app, config)

@@ -19,11 +19,20 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPen, QPixmap, QShortcut
+from PySide6.QtGui import (
+    QColor,
+    QIcon,
+    QKeySequence,
+    QLinearGradient,
+    QPainter,
+    QPen,
+    QPixmap,
+    QRadialGradient,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
-    QDialogButtonBox,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -107,6 +116,7 @@ class VoiceButton(NoActivateMixin, QWidget):
         self._state = STATE_IDLE
         self._phase = 0.0
         self._level = 0.0
+        self._hover = False
         self._pressed = False
         self._dragging = False
         self._press_global = QPoint()
@@ -148,35 +158,72 @@ class VoiceButton(NoActivateMixin, QWidget):
         size = min(self.width(), self.height())
         center = size / 2.0
         radius = center - 6.0
+        listening = self._state == STATE_LISTENING
 
-        if self._state == STATE_LISTENING:
-            pulse = 1.2 + min(3.0, self._level * 4.0) + 1.0 * abs(__import__("math").sin(self._phase))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(235, 72, 72, 60))
-            painter.drawEllipse(
-                QRectF(center - radius - pulse, center - radius - pulse, 2 * (radius + pulse), 2 * (radius + pulse))
-            )
-            base = QColor(216, 58, 58)
-            border = QColor(255, 150, 150, 180)
-        elif self._state == STATE_PROCESSING:
-            base = QColor(38, 44, 56)
-            border = QColor(120, 170, 255, 160)
-        elif self._state == STATE_PREVIEW:
-            base = QColor(40, 46, 60)
-            border = QColor(255, 255, 255, 55)
-        elif self._state == STATE_SENDING:
-            base = QColor(38, 44, 56)
-            border = QColor(120, 210, 160, 170)
+        glow = QRadialGradient(center, center, radius + 5.0)
+        if listening:
+            glow.setColorAt(0.72, QColor(255, 93, 108, 0))
+            glow.setColorAt(1.0, QColor(255, 93, 108, 58))
         else:
-            base = QColor(27, 31, 39, 240)
-            border = QColor(255, 255, 255, 42)
+            glow.setColorAt(0.72, QColor(91, 140, 255, 0))
+            glow.setColorAt(1.0, QColor(91, 140, 255, 58 if self._hover else 32))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(glow)
+        painter.drawEllipse(
+            QRectF(center - radius - 5, center - radius - 5, 2 * (radius + 5), 2 * (radius + 5))
+        )
+
+        if listening:
+            pulse = 1.2 + min(3.0, self._level * 4.0) + 1.0 * abs(__import__("math").sin(self._phase))
+            painter.setPen(QPen(QColor(255, 93, 108, 60), 1.5))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(
+                QRectF(
+                    center - radius - pulse,
+                    center - radius - pulse,
+                    2 * (radius + pulse),
+                    2 * (radius + pulse),
+                )
+            )
+            gradient = QLinearGradient(0, center - radius, 0, center + radius)
+            gradient.setColorAt(0.0, QColor("#FF7582"))
+            gradient.setColorAt(1.0, QColor("#D9364A"))
+            border = QColor(255, 255, 255, 65)
+        elif self._state == STATE_PROCESSING:
+            gradient = QLinearGradient(0, center - radius, 0, center + radius)
+            gradient.setColorAt(0.0, QColor("#252D3A"))
+            gradient.setColorAt(1.0, QColor("#151A22"))
+            border = QColor(91, 140, 255, 110)
+        elif self._state == STATE_PREVIEW:
+            gradient = QLinearGradient(0, center - radius, 0, center + radius)
+            gradient.setColorAt(0.0, QColor("#2A3341"))
+            gradient.setColorAt(1.0, QColor("#171D26"))
+            border = QColor(91, 140, 255, 145)
+        elif self._state == STATE_SENDING:
+            gradient = QLinearGradient(0, center - radius, 0, center + radius)
+            gradient.setColorAt(0.0, QColor("#232D38"))
+            gradient.setColorAt(1.0, QColor("#151C24"))
+            border = QColor(74, 222, 128, 130)
+        else:
+            gradient = QLinearGradient(0, center - radius, 0, center + radius)
+            gradient.setColorAt(0.0, QColor("#2A3341"))
+            gradient.setColorAt(1.0, QColor("#151A22"))
+            border = QColor(255, 255, 255, 70 if self._hover else 32)
 
         painter.setPen(QPen(border, 1.2))
-        painter.setBrush(base)
+        painter.setBrush(gradient)
         painter.drawEllipse(QRectF(center - radius, center - radius, radius * 2, radius * 2))
 
+        if not listening and self._state not in (STATE_PROCESSING, STATE_SENDING):
+            ring_alpha = 95 if self._state == STATE_PREVIEW else (58 if self._hover else 38)
+            painter.setPen(QPen(QColor(91, 140, 255, ring_alpha), 1.0))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(
+                QRectF(center - radius + 2.6, center - radius + 2.6, (radius - 2.6) * 2, (radius - 2.6) * 2)
+            )
+
         if self._state == STATE_PROCESSING:
-            painter.setPen(QPen(QColor(120, 180, 255), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.setPen(QPen(QColor(122, 168, 255), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             rect = QRectF(4, 4, size - 8, size - 8)
             start = int((self._phase * 180 / 3.141592653589793) * 16)
             painter.drawArc(rect, start, 100 * 16)
@@ -188,6 +235,16 @@ class VoiceButton(NoActivateMixin, QWidget):
             self._icon,
         )
         painter.end()
+
+    def enterEvent(self, event) -> None:
+        self._hover = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._hover = False
+        self.update()
+        super().leaveEvent(event)
 
     def nativeEvent(self, event_type, message):
         try:
@@ -243,7 +300,7 @@ class VoicePanel(NoActivateMixin, QWidget):
     cancel_requested = Signal()
     edit_requested = Signal()
 
-    def __init__(self, width: int = 380) -> None:
+    def __init__(self, width: int = 440) -> None:
         super().__init__()
         self.setWindowFlags(
             Qt.WindowType.FramelessWindowHint
@@ -258,29 +315,62 @@ class VoicePanel(NoActivateMixin, QWidget):
 
         self._title = QLabel("Kimi Voice")
         self._title.setObjectName("title")
+        self._dot = QLabel()
+        self._dot.setObjectName("dot")
+        self._dot.setFixedSize(8, 8)
+
+        self._close = QPushButton("✕")
+        self._close.setObjectName("close")
+        self._close.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._close.setFixedSize(24, 24)
+        self._close.setToolTip("取消")
+        self._close.clicked.connect(self.cancel_requested)
+
+        header = QHBoxLayout()
+        header.setContentsMargins(0, 0, 0, 0)
+        header.setSpacing(8)
+        header.addWidget(self._dot)
+        header.addWidget(self._title)
+        header.addStretch(1)
+        header.addWidget(self._close)
+
         self._body = QLabel("")
         self._body.setObjectName("body")
         self._body.setWordWrap(True)
-        self._body.setMinimumWidth(width - 32)
+        self._body.setMinimumWidth(width - 36)
+
+        self._live_title = QLabel("实时转写")
+        self._live_title.setObjectName("section")
+        self._live_title.hide()
+
         self._live = QPlainTextEdit()
         self._live.setReadOnly(True)
-        self._live.setFixedHeight(92)
+        self._live.setFixedHeight(96)
         self._live.setStyleSheet(
             """
             QPlainTextEdit {
-                background: #11151b; color: #e7edf7; border: 1px solid #303744;
-                border-radius: 8px; padding: 8px; font-size: 14px;
+                background: #0E1117; color: #E9EFF9;
+                border: 1px solid rgba(255,255,255,16);
+                border-radius: 10px; padding: 10px; font-size: 14px;
+                selection-background-color: #5B8CFF;
+                selection-color: #FFFFFF;
             }
+            QScrollBar:vertical { background: transparent; width: 6px; margin: 2px; }
+            QScrollBar::handle:vertical {
+                background: rgba(255,255,255,40); border-radius: 3px; min-height: 20px;
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
             """
         )
         self._live.hide()
+
         self._meta = QLabel("")
         self._meta.setObjectName("meta")
         self._meta.setWordWrap(True)
         self._hint = QLabel("")
-        self._hint.setObjectName("meta")
+        self._hint.setObjectName("hint")
 
-        self._send = QPushButton("发送")
+        self._send = QPushButton("填入")
         self._send.setObjectName("send")
         self._send.setCursor(Qt.CursorShape.PointingHandCursor)
         self._send.clicked.connect(self.send_requested)
@@ -297,16 +387,17 @@ class VoicePanel(NoActivateMixin, QWidget):
         buttons = QHBoxLayout()
         buttons.setContentsMargins(0, 0, 0, 0)
         buttons.setSpacing(8)
-        buttons.addStretch(1)
         buttons.addWidget(self._edit)
+        buttons.addStretch(1)
         buttons.addWidget(self._cancel)
         buttons.addWidget(self._send)
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(7)
-        layout.addWidget(self._title)
+        layout.setContentsMargins(16, 14, 16, 14)
+        layout.setSpacing(9)
+        layout.addLayout(header)
         layout.addWidget(self._body)
+        layout.addWidget(self._live_title)
         layout.addWidget(self._live)
         layout.addWidget(self._meta)
         layout.addLayout(buttons)
@@ -314,30 +405,70 @@ class VoicePanel(NoActivateMixin, QWidget):
 
         self.setStyleSheet(
             """
-            QLabel#title { color: #eef2f8; font-size: 13px; font-weight: 600; }
-            QLabel#body { color: #dfe6f1; font-size: 13px; }
-            QLabel#meta { color: #93a0b3; font-size: 11px; }
-            QPushButton {
-                color: #eaf0f8; border: 1px solid rgba(255,255,255,35);
-                border-radius: 7px; padding: 5px 14px; font-size: 12px;
-                background: #2b313d;
+            QWidget { font-family: "Microsoft YaHei UI", "Segoe UI"; }
+            QLabel#title { color: #F3F6FC; font-size: 15px; font-weight: 600; }
+            QLabel#body { color: #C6D0E0; font-size: 13px; }
+            QLabel#meta { color: #7F8DA3; font-size: 11px; }
+            QLabel#section {
+                color: #7F8DA3; font-size: 10px; font-weight: 600;
+                letter-spacing: 1px;
             }
-            QPushButton:hover { background: #353d4c; }
-            QPushButton#send { background: #2f6fed; border-color: #2f6fed; }
-            QPushButton#send:hover { background: #3b7bf5; }
-            QPushButton#send:disabled { background: #39404d; border-color: #39404d; color: #8a94a5; }
-            QPushButton#edit { padding: 5px 10px; color: #b9c4d4; }
-            QPushButton#edit:hover { background: #353d4c; }
+            QLabel#hint { color: #6C788B; font-size: 10px; }
+            QLabel#dot { background: #5B8CFF; border-radius: 4px; }
+            QPushButton {
+                color: #DCE5F2; border: 1px solid rgba(255,255,255,28);
+                border-radius: 9px; padding: 7px 14px; font-size: 12px;
+                font-weight: 600; background: rgba(255,255,255,10);
+            }
+            QPushButton:hover { background: rgba(255,255,255,18); }
+            QPushButton#send {
+                color: #FFFFFF; border: 1px solid rgba(255,255,255,40);
+                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                    stop:0 #6C9BFF, stop:1 #4B7BFF);
+            }
+            QPushButton#send:hover {
+                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                    stop:0 #7DA8FF, stop:1 #5A88FF);
+            }
+            QPushButton#send:disabled {
+                background: rgba(255,255,255,12);
+                border-color: transparent; color: #5E6A7C;
+            }
+            QPushButton#edit {
+                background: transparent; color: #B8C3D4;
+                border: 1px solid rgba(255,255,255,28);
+                padding: 7px 12px;
+            }
+            QPushButton#edit:hover { background: rgba(255,255,255,12); }
+            QPushButton#cancel {
+                background: transparent; border: none; padding: 7px 10px;
+                color: #94A0B3;
+            }
+            QPushButton#cancel:hover { color: #F3F6FC; }
+            QPushButton#close {
+                background: transparent; border: none; color: #7F8DA3;
+                font-size: 12px; padding: 0; border-radius: 12px;
+            }
+            QPushButton#close:hover { background: rgba(255,255,255,20); color: #F3F6FC; }
             """
         )
+        self._set_dot("#5B8CFF")
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(255, 255, 255, 34), 1))
-        painter.setBrush(QColor(22, 25, 32, 246))
-        painter.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 12, 12)
+        gradient = QLinearGradient(0, 0, 0, self.height())
+        gradient.setColorAt(0.0, QColor(29, 34, 44, 250))
+        gradient.setColorAt(1.0, QColor(17, 21, 28, 250))
+        painter.setPen(QPen(QColor(255, 255, 255, 28), 1))
+        painter.setBrush(gradient)
+        painter.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 16, 16)
+        painter.setPen(QPen(QColor(255, 255, 255, 18), 1))
+        painter.drawLine(18, 1, max(18, self.width() - 18), 1)
         painter.end()
+
+    def _set_dot(self, color: str) -> None:
+        self._dot.setStyleSheet(f"background: {color}; border-radius: 4px;")
 
     def _set_buttons(self, visible: bool, send_enabled: bool = True) -> None:
         self._send.setVisible(visible)
@@ -349,20 +480,24 @@ class VoicePanel(NoActivateMixin, QWidget):
         self.adjustSize()
 
     def show_recording(self) -> None:
+        self._set_dot("#FF5D6C")
         self._title.setText("正在聆听")
-        self._body.setText(f"说话时这里会实时出字，再次点击或按 {self._hotkey_label} 结束。")
+        self._body.setText(f"说话时这里会实时出字，再按 {self._hotkey_label} 或点击结束。")
+        self._live_title.show()
         self._live.clear()
         self._live.show()
         self._meta.setText("")
         self._hint.setText("点击“取消”放弃这次录音")
         self._edit.hide()
         self._set_buttons(True, send_enabled=False)
+        self._send.setVisible(False)
         self._fit()
 
     def set_hotkey_label(self, label: str) -> None:
         self._hotkey_label = label or "Ctrl+Space"
 
     def show_processing(self) -> None:
+        self._set_dot("#5B8CFF")
         self._title.setText("正在识别")
         self._body.setText("正在整理最终文字…")
         self._meta.setText("")
@@ -377,10 +512,12 @@ class VoicePanel(NoActivateMixin, QWidget):
         scrollbar.setValue(scrollbar.maximum())
 
     def show_preview(self, text: str, auto_send: bool = False) -> None:
+        self._set_dot("#5B8CFF")
         self._title.setText("确认后发送" if auto_send else "确认后填入")
         self._body.setText(text if len(text) <= 600 else text[:600] + "…")
+        self._live_title.hide()
         self._live.hide()
-        self._meta.setText("当前对话 · 填入并发送" if auto_send else "当前对话 · 填入输入框")
+        self._meta.setText("当前对话  ·  填入并发送" if auto_send else "当前对话  ·  填入输入框")
         self._hint.setText(
             "识别有误可点“修改”；点击“发送”后自动回车"
             if auto_send
@@ -396,8 +533,10 @@ class VoicePanel(NoActivateMixin, QWidget):
         self._fit()
 
     def show_sending(self) -> None:
+        self._set_dot("#4ADE80")
         self._title.setText("正在填入")
         self._body.setText("把文字放进当前对话的输入框…")
+        self._live_title.hide()
         self._live.hide()
         self._meta.setText("")
         self._edit.hide()
@@ -405,8 +544,10 @@ class VoicePanel(NoActivateMixin, QWidget):
         self._fit()
 
     def show_sent(self) -> None:
+        self._set_dot("#4ADE80")
         self._title.setText("已发送")
         self._body.setText("语音任务已进入当前对话。")
+        self._live_title.hide()
         self._live.hide()
         self._meta.setText("当前对话")
         self._hint.setText("")
@@ -415,8 +556,10 @@ class VoicePanel(NoActivateMixin, QWidget):
         self._fit()
 
     def show_filled(self) -> None:
+        self._set_dot("#4ADE80")
         self._title.setText("已填入输入框")
         self._body.setText("文字已放进当前对话的输入框。")
+        self._live_title.hide()
         self._live.hide()
         self._meta.setText("当前对话")
         self._hint.setText("回到输入框按 Enter 发送")
@@ -425,74 +568,191 @@ class VoicePanel(NoActivateMixin, QWidget):
         self._fit()
 
     def show_error(self, message: str) -> None:
+        self._set_dot("#F5A524")
         self._title.setText("出错了")
         self._body.setText(message)
+        self._live_title.hide()
         self._live.hide()
         self._meta.setText("")
         self._hint.setText("请先点一下输入框，再点“发送”重试")
         self._edit.hide()
         self._set_buttons(True, send_enabled=False)
+        self._send.setVisible(False)
         self._cancel.setText("关闭")
         self._fit()
 
     def reset_buttons(self) -> None:
+        self._set_dot("#5B8CFF")
         self._cancel.setText("取消")
         self._send.setText("发送")
         self._send.setEnabled(True)
+        self._send.setVisible(True)
         self._edit.hide()
+        self._live_title.hide()
         self._live.hide()
 
     def set_time(self, seconds: float) -> None:
-        self._hint.setText(f"已录 {seconds:0.1f} 秒 · 再次点击结束")
+        self._hint.setText(f"已录 {seconds:0.1f} 秒 · 再按 {self._hotkey_label} 或点击结束")
+
+
+class DragBar(QWidget):
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._press = None
+        self._origin = None
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._press = event.globalPosition().toPoint()
+            self._origin = self.window().pos()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._press is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self.window().move(self._origin + event.globalPosition().toPoint() - self._press)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        self._press = None
+        super().mouseReleaseEvent(event)
 
 
 class EditDialog(QDialog):
     def __init__(self, text: str) -> None:
         super().__init__(None)
-        self.setWindowTitle("修改识别文字")
         self.setWindowFlags(
-            Qt.WindowType.Tool
+            Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.WindowCloseButtonHint
+            | Qt.WindowType.Tool
         )
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setModal(True)
-        self.resize(500, 230)
-        self.setStyleSheet(
-            """
-            QDialog { background: #1b1f27; }
-            QPlainTextEdit {
-                background: #11151b; color: #e7edf7; border: 1px solid #343c4a;
-                border-radius: 8px; padding: 8px; font-size: 13px;
-                selection-background-color: #2f6fed;
-            }
-            QPushButton {
-                color: #eaf0f8; border: 1px solid rgba(255,255,255,35);
-                border-radius: 7px; padding: 5px 16px; background: #2b313d;
-            }
-            QPushButton:hover { background: #353d4c; }
-            QPushButton:default { background: #2f6fed; border-color: #2f6fed; }
-            """
-        )
+        self.resize(520, 286)
+
+        self._bar = DragBar(self)
+        self._bar.setFixedHeight(36)
+        dot = QLabel()
+        dot.setFixedSize(7, 7)
+        dot.setStyleSheet("background: #5B8CFF; border-radius: 3px;")
+        title = QLabel("修改识别文字")
+        title.setObjectName("dialogTitle")
+        close = QPushButton("✕")
+        close.setObjectName("dialogClose")
+        close.setCursor(Qt.CursorShape.PointingHandCursor)
+        close.setFixedSize(24, 24)
+        close.clicked.connect(self.reject)
+        bar_layout = QHBoxLayout(self._bar)
+        bar_layout.setContentsMargins(16, 0, 12, 0)
+        bar_layout.setSpacing(8)
+        bar_layout.addWidget(dot)
+        bar_layout.addWidget(title)
+        bar_layout.addStretch(1)
+        bar_layout.addWidget(close)
+
         self._edit = QPlainTextEdit(text)
+        self._edit.setReadOnly(False)
         self._edit.selectAll()
         self._edit.setFocus()
-        box = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        self._edit.setStyleSheet(
+            """
+            QPlainTextEdit {
+                background: #0E1117; color: #E9EFF9;
+                border: 1px solid rgba(255,255,255,20);
+                border-radius: 10px; padding: 10px; font-size: 14px;
+                selection-background-color: #5B8CFF;
+                selection-color: #FFFFFF;
+            }
+            QScrollBar:vertical { background: transparent; width: 6px; margin: 2px; }
+            QScrollBar::handle:vertical {
+                background: rgba(255,255,255,40); border-radius: 3px; min-height: 20px;
+            }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+            """
         )
-        box.button(QDialogButtonBox.StandardButton.Ok).setText("确定")
-        box.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
-        box.accepted.connect(self.accept)
-        box.rejected.connect(self.reject)
+
+        hint = QLabel("Ctrl+Enter 确定")
+        hint.setObjectName("dialogHint")
+        cancel = QPushButton("取消")
+        cancel.setObjectName("dialogCancel")
+        cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+        cancel.clicked.connect(self.reject)
+        ok = QPushButton("确定")
+        ok.setObjectName("dialogOk")
+        ok.setCursor(Qt.CursorShape.PointingHandCursor)
+        ok.setDefault(True)
+        ok.clicked.connect(self.accept)
+
+        footer = QHBoxLayout()
+        footer.setContentsMargins(0, 0, 0, 0)
+        footer.setSpacing(8)
+        footer.addWidget(hint)
+        footer.addStretch(1)
+        footer.addWidget(cancel)
+        footer.addWidget(ok)
+
+        content = QVBoxLayout()
+        content.setContentsMargins(16, 4, 16, 14)
+        content.setSpacing(10)
+        content.addWidget(self._edit)
+        content.addLayout(footer)
+
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 14, 14, 12)
-        layout.setSpacing(10)
-        layout.addWidget(self._edit)
-        layout.addWidget(box)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        layout.addWidget(self._bar)
+        layout.addLayout(content)
+
+        self.setStyleSheet(
+            """
+            QWidget { font-family: "Microsoft YaHei UI", "Segoe UI"; }
+            QLabel#dialogTitle { color: #F3F6FC; font-size: 14px; font-weight: 600; }
+            QLabel#dialogHint { color: #6C788B; font-size: 10px; }
+            QPushButton#dialogOk {
+                color: #FFFFFF; border: 1px solid rgba(255,255,255,40);
+                border-radius: 9px; padding: 7px 22px; font-size: 12px;
+                font-weight: 600;
+                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                    stop:0 #6C9BFF, stop:1 #4B7BFF);
+            }
+            QPushButton#dialogOk:hover {
+                background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+                    stop:0 #7DA8FF, stop:1 #5A88FF);
+            }
+            QPushButton#dialogCancel {
+                background: transparent; border: none; padding: 7px 12px;
+                color: #94A0B3; font-size: 12px;
+            }
+            QPushButton#dialogCancel:hover { color: #F3F6FC; }
+            QPushButton#dialogClose {
+                background: transparent; border: none; color: #7F8DA3;
+                font-size: 12px; padding: 0; border-radius: 12px;
+            }
+            QPushButton#dialogClose:hover { background: rgba(255,255,255,20); color: #F3F6FC; }
+            """
+        )
+
         shortcut = QShortcut(QKeySequence("Ctrl+Return"), self)
         shortcut.activated.connect(self.accept)
         self._raise_timer = QTimer(self)
         self._raise_timer.setInterval(200)
         self._raise_timer.timeout.connect(self._keep_front)
+
+    def paintEvent(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        gradient = QLinearGradient(0, 0, 0, self.height())
+        gradient.setColorAt(0.0, QColor(30, 35, 45, 252))
+        gradient.setColorAt(1.0, QColor(17, 21, 28, 252))
+        painter.setPen(QPen(QColor(255, 255, 255, 30), 1))
+        painter.setBrush(gradient)
+        painter.drawRoundedRect(self.rect().adjusted(1, 1, -1, -1), 16, 16)
+        painter.setPen(QPen(QColor(255, 255, 255, 18), 1))
+        painter.drawLine(18, 1, max(18, self.width() - 18), 1)
+        painter.end()
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
@@ -599,6 +859,7 @@ class OverlayController(QObject):
         self._visible = False
         self._shown_once = False
         self._fade: QPropertyAnimation | None = None
+        self._panel_fade: QPropertyAnimation | None = None
         self._quitting = False
         self._state = STATE_IDLE
         self._offset_right, self._offset_bottom = self._load_offset()
@@ -642,6 +903,7 @@ class OverlayController(QObject):
         tray = QSystemTrayIcon(QIcon(mic_pixmap(64, "#e8edf5")))
         tray.setToolTip("Kimi Voice · 点击麦克风说话")
         menu = QMenu()
+        self._style_menu(menu)
         show_action = menu.addAction("显示悬浮按钮")
         show_action.triggered.connect(self._show_override)
         config_action = menu.addAction("打开配置")
@@ -775,11 +1037,21 @@ class OverlayController(QObject):
         self.panel.move(x, y)
 
     def _show_panel(self) -> None:
+        was_visible = self.panel.isVisible()
+        if not was_visible:
+            self.panel.setWindowOpacity(0.0)
         self.panel.show()
         win32.apply_overlay_styles(int(self.panel.winId()))
         win32.show_no_activate(int(self.panel.winId()))
         self.panel.raise_()
         self._position_panel()
+        if not was_visible:
+            self._panel_fade = QPropertyAnimation(self.panel, b"windowOpacity", self)
+            self._panel_fade.setDuration(140)
+            self._panel_fade.setStartValue(0.0)
+            self._panel_fade.setEndValue(1.0)
+            self._panel_fade.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self._panel_fade.start()
 
     def _on_button(self) -> None:
         if self._state == STATE_IDLE:
@@ -892,6 +1164,8 @@ class OverlayController(QObject):
         self._asr_worker.start()
 
     def _on_asr_done(self, text: str) -> None:
+        if self._state != STATE_PROCESSING:
+            return
         text = (text or "").strip()
         if not text:
             self._on_asr_failed("没有识别到文字，请靠近麦克风重试。")
@@ -903,6 +1177,8 @@ class OverlayController(QObject):
         self._position_panel()
 
     def _on_asr_failed(self, message: str) -> None:
+        if self._state != STATE_PROCESSING:
+            return
         self._state = STATE_IDLE
         self.button.set_state(STATE_IDLE)
         self.panel.show_error(message)
@@ -992,6 +1268,7 @@ class OverlayController(QObject):
 
     def _show_menu(self, pos: QPoint) -> None:
         menu = QMenu()
+        self._style_menu(menu)
         show_action = menu.addAction("显示悬浮按钮")
         show_action.triggered.connect(self._show_override)
         config_action = menu.addAction("打开配置")
@@ -1002,6 +1279,23 @@ class OverlayController(QObject):
         quit_action = menu.addAction("退出")
         quit_action.triggered.connect(self._quit)
         menu.exec(pos)
+
+    def _style_menu(self, menu: QMenu) -> None:
+        menu.setStyleSheet(
+            """
+            QMenu {
+                background: #1A1F28; color: #E7EDF7;
+                border: 1px solid rgba(255,255,255,24);
+                border-radius: 8px; padding: 6px;
+            }
+            QMenu::item { padding: 6px 18px; border-radius: 5px; }
+            QMenu::item:selected { background: #2A3342; }
+            QMenu::separator {
+                height: 1px; background: rgba(255,255,255,16);
+                margin: 4px 8px;
+            }
+            """
+        )
 
     def _show_override(self) -> None:
         self._tick(force=True)
