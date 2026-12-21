@@ -21,6 +21,7 @@ SWP_SHOWWINDOW = 0x0040
 SW_HIDE = 0
 SW_SHOWNOACTIVATE = 4
 DWMWA_EXTENDED_FRAME_BOUNDS = 9
+MONITOR_DEFAULTTONEAREST = 2
 PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 WM_MOUSEACTIVATE = 0x0021
 MA_NOACTIVATE = 3
@@ -54,6 +55,15 @@ class Rect:
         return self.bottom - self.top
 
 
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+    ]
+
+
 @dataclass(frozen=True)
 class WindowInfo:
     hwnd: int
@@ -63,6 +73,7 @@ class WindowInfo:
     rect: Rect
     visible_rect: Rect
     minimized: bool
+    dpi: int = 96
 
 
 EnumWindowsProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -107,6 +118,10 @@ user32.GetDpiForWindow.argtypes = [wintypes.HWND]
 user32.GetDpiForWindow.restype = wintypes.UINT
 user32.WindowFromPoint.argtypes = [wintypes.POINT]
 user32.WindowFromPoint.restype = wintypes.HWND
+user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+user32.MonitorFromWindow.restype = wintypes.HANDLE
+user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(MONITORINFO)]
+user32.GetMonitorInfoW.restype = wintypes.BOOL
 user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
 user32.GetAncestor.restype = wintypes.HWND
 user32.GetWindow.argtypes = [wintypes.HWND, wintypes.UINT]
@@ -210,8 +225,23 @@ def _visible_rect(hwnd: int) -> Rect:
         ctypes.sizeof(rect),
     )
     if result == 0 and rect.right > rect.left and rect.bottom > rect.top:
-        return Rect(rect.left, rect.top, rect.right, rect.bottom)
-    return _rect(hwnd)
+        candidate = Rect(rect.left, rect.top, rect.right, rect.bottom)
+    else:
+        candidate = _rect(hwnd)
+
+    monitor = user32.MonitorFromWindow(wintypes.HWND(hwnd), MONITOR_DEFAULTTONEAREST)
+    if monitor:
+        info = MONITORINFO()
+        info.cbSize = ctypes.sizeof(MONITORINFO)
+        if user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            work = info.rcWork
+            left = max(candidate.left, work.left)
+            top = max(candidate.top, work.top)
+            right = min(candidate.right, work.right)
+            bottom = min(candidate.bottom, work.bottom)
+            if right > left and bottom > top:
+                return Rect(left, top, right, bottom)
+    return candidate
 
 
 def is_window(hwnd: int) -> bool:
@@ -367,6 +397,7 @@ def find_window(
         rect=_rect(hwnd),
         visible_rect=_visible_rect(hwnd),
         minimized=is_minimized(hwnd),
+        dpi=dpi_for_window(hwnd),
     )
 
 

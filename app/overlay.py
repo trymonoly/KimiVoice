@@ -1011,8 +1011,10 @@ class OverlayController(QObject):
             return
         self._position_button()
         if not self.config.always_visible and not self._busy():
-            center_x = self.button.x() + self.button.width() // 2
-            center_y = self.button.y() + self.button.height() // 2
+            center_x, center_y = self._physical_point(
+                self.button.x() + self.button.width() // 2,
+                self.button.y() + self.button.height() // 2,
+            )
             below = win32.window_below(int(self.button.winId()), center_x, center_y, os.getpid())
             root = win32.root_window(below)
             if root != self.window.hwnd and win32.pid_for_window(root) != self.window.pid:
@@ -1028,21 +1030,11 @@ class OverlayController(QObject):
             win32.keep_topmost(int(self.panel.winId()))
 
     def _show(self) -> None:
-        first = not self._shown_once
-        if first:
-            self.button.setWindowOpacity(0.0)
+        self.button.setWindowOpacity(1.0)
         self.button.show()
         win32.apply_overlay_styles(int(self.button.winId()))
         win32.show_no_activate(int(self.button.winId()))
         self.button.raise_()
-        if first:
-            self._fade = QPropertyAnimation(self.button, b"windowOpacity", self)
-            self._fade.setDuration(180)
-            self._fade.setStartValue(0.0)
-            self._fade.setEndValue(1.0)
-            self._fade.setEasingCurve(QEasingCurve.Type.OutCubic)
-            self._fade.start()
-            self._shown_once = True
         self._visible = True
 
     def _hide(self) -> None:
@@ -1053,7 +1045,7 @@ class OverlayController(QObject):
     def _position_button(self) -> None:
         if self.window is None:
             return
-        rect = self.window.visible_rect
+        rect = self._logical_rect()
         width, height = self.button.width(), self.button.height()
         x = rect.right - self._offset_right - width
         y = rect.bottom - self._offset_bottom - height
@@ -1062,10 +1054,36 @@ class OverlayController(QObject):
         if self.button.pos().x() != x or self.button.pos().y() != y:
             self.button.move(x, y)
 
+    def _logical_rect(self) -> win32.Rect:
+        if self.window is None:
+            return win32.Rect(0, 0, 0, 0)
+        scale = max(1.0, self.button.devicePixelRatioF())
+        rect = self.window.visible_rect
+        left = int(rect.left / scale)
+        top = int(rect.top / scale)
+        right = int(rect.right / scale)
+        bottom = int(rect.bottom / scale)
+        screen = self.app.primaryScreen()
+        if screen is not None:
+            area = screen.availableGeometry()
+            left = max(left, area.left())
+            top = max(top, area.top())
+            right = min(right, area.right() + 1)
+            bottom = min(bottom, area.bottom() + 1)
+        if right <= left or bottom <= top:
+            return win32.Rect(0, 0, 1707, 1067)
+        return win32.Rect(left, top, right, bottom)
+
+    def _physical_point(self, x: int, y: int) -> tuple[int, int]:
+        if self.window is None:
+            return x, y
+        scale = max(1.0, self.button.devicePixelRatioF())
+        return int(x * scale), int(y * scale)
+
     def _position_panel(self) -> None:
         if self.window is None or not self.panel.isVisible():
             return
-        rect = self.window.visible_rect
+        rect = self._logical_rect()
         self.panel.adjustSize()
         width, height = self.panel.width(), self.panel.height()
         x = self.button.x() + self.button.width() - width
@@ -1077,21 +1095,12 @@ class OverlayController(QObject):
         self.panel.move(x, y)
 
     def _show_panel(self) -> None:
-        was_visible = self.panel.isVisible()
-        if not was_visible:
-            self.panel.setWindowOpacity(0.0)
+        self.panel.setWindowOpacity(1.0)
         self.panel.show()
         win32.apply_overlay_styles(int(self.panel.winId()))
         win32.show_no_activate(int(self.panel.winId()))
         self.panel.raise_()
         self._position_panel()
-        if not was_visible:
-            self._panel_fade = QPropertyAnimation(self.panel, b"windowOpacity", self)
-            self._panel_fade.setDuration(140)
-            self._panel_fade.setStartValue(0.0)
-            self._panel_fade.setEndValue(1.0)
-            self._panel_fade.setEasingCurve(QEasingCurve.Type.OutCubic)
-            self._panel_fade.start()
 
     def _on_button(self) -> None:
         if self._state == STATE_IDLE:
@@ -1317,10 +1326,11 @@ class OverlayController(QObject):
         self.button.set_state(STATE_SENDING)
         self.panel.show_sending()
         self._position_panel()
-        rect = self.window.visible_rect
+        logical = self._logical_rect()
+        scale = max(1.0, self.button.devicePixelRatioF())
         click_point = (
-            rect.left + rect.width // 2,
-            self.button.y() + self.button.height() // 2,
+            int((logical.left + logical.width // 2) * scale),
+            int((self.button.y() + self.button.height() // 2) * scale),
         )
         self._inject_worker = InjectWorker(
             self.window.hwnd,
