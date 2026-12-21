@@ -2,7 +2,7 @@
 process_name = "Kimi Code"
 window_title = "Kimi Code"
 margin_right = 860
-margin_bottom = 72
+margin_bottom = 30
 always_visible = false
 quit_when_kimi_closes = true
 

@@ -16,6 +16,7 @@ WS_EX_NOACTIVATE = 0x08000000
 HWND_TOPMOST = -1
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
+SWP_NOZORDER = 0x0004
 SWP_NOACTIVATE = 0x0010
 SWP_SHOWWINDOW = 0x0040
 SW_HIDE = 0
@@ -283,6 +284,13 @@ def pid_for_window(hwnd: int) -> int:
     return _pid(hwnd) if hwnd else 0
 
 
+def cursor_pos() -> tuple[int, int]:
+    point = wintypes.POINT()
+    if user32.GetCursorPos(ctypes.byref(point)):
+        return int(point.x), int(point.y)
+    return 0, 0
+
+
 def window_below(hwnd: int, x: int, y: int, skip_pid: int = 0) -> int:
     current = wintypes.HWND(hwnd)
     for _ in range(128):
@@ -436,6 +444,18 @@ def keep_topmost(hwnd: int) -> None:
         0,
         0,
         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+    )
+
+
+def move_window(hwnd: int, x: int, y: int) -> None:
+    user32.SetWindowPos(
+        hwnd,
+        wintypes.HWND(0),
+        int(x),
+        int(y),
+        0,
+        0,
+        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
     )
 
 

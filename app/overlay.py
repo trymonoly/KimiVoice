@@ -124,8 +124,9 @@ class VoiceButton(NoActivateMixin, QWidget):
         self._hover = False
         self._pressed = False
         self._dragging = False
-        self._press_global = QPoint()
-        self._press_pos = QPoint()
+        self._press_cursor = (0, 0)
+        self._drag_hwnd = 0
+        self._drag_rect = win32.Rect(0, 0, 0, 0)
 
         self._pulse = QTimer(self)
         self._pulse.setInterval(40)
@@ -156,6 +157,9 @@ class VoiceButton(NoActivateMixin, QWidget):
         self._level = max(0.0, min(1.0, level))
         if self._state == STATE_LISTENING:
             self.update()
+
+    def is_dragging(self) -> bool:
+        return self._dragging
 
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
@@ -265,8 +269,9 @@ class VoiceButton(NoActivateMixin, QWidget):
         if event.button() == Qt.MouseButton.LeftButton:
             self._pressed = True
             self._dragging = False
-            self._press_global = event.globalPosition().toPoint()
-            self._press_pos = self.pos()
+            self._press_cursor = win32.cursor_pos()
+            self._drag_hwnd = int(self.winId())
+            self._drag_rect = win32._rect(self._drag_hwnd)
             event.accept()
             return
         if event.button() == Qt.MouseButton.RightButton:
@@ -277,11 +282,17 @@ class VoiceButton(NoActivateMixin, QWidget):
 
     def mouseMoveEvent(self, event) -> None:
         if self._pressed and event.buttons() & Qt.MouseButton.LeftButton:
-            delta = event.globalPosition().toPoint() - self._press_global
-            if not self._dragging and (abs(delta.x()) + abs(delta.y())) > 6:
+            cursor = win32.cursor_pos()
+            dx = cursor[0] - self._press_cursor[0]
+            dy = cursor[1] - self._press_cursor[1]
+            if not self._dragging and (abs(dx) + abs(dy)) > 6:
                 self._dragging = True
             if self._dragging:
-                self.move(self._press_pos + delta)
+                win32.move_window(
+                    self._drag_hwnd,
+                    self._drag_rect.left + dx,
+                    self._drag_rect.top + dy,
+                )
                 self.moved.emit()
             event.accept()
             return
@@ -1009,7 +1020,8 @@ class OverlayController(QObject):
         if self.window.minimized:
             self._hide()
             return
-        self._position_button()
+        if not self.button.is_dragging():
+            self._position_button()
         if not self.config.always_visible and not self._busy():
             center_x, center_y = self._physical_point(
                 self.button.x() + self.button.width() // 2,
@@ -1402,9 +1414,10 @@ class OverlayController(QObject):
 
     def _on_drag_done(self) -> None:
         if self.window is not None:
-            rect = self.window.visible_rect
-            self._offset_right = max(0, rect.right - (self.button.x() + self.button.width()))
-            self._offset_bottom = max(0, rect.bottom - (self.button.y() + self.button.height()))
+            logical = self._logical_rect()
+            native = win32._rect(int(self.button.winId()))
+            self._offset_right = max(0, int(round(logical.right - native.right)))
+            self._offset_bottom = max(0, int(round(logical.bottom - native.bottom)))
             self._save_offset()
         self._position_panel()
 
