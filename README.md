@@ -15,7 +15,7 @@ Kimi Code 桌面端的**输入框语音按钮**：按 `Ctrl+Space` 说话，停�
 - 无边框编辑窗，可拖动；面板淡入，按钮带光晕/状态环
 - 输入框右上角的悬浮麦克风按钮，默认 44px，可拖动位置并记住
 - `Ctrl+Space` 全局开始/结束录音；被输入法占用时自动尝试 `Ctrl+Shift+Space` / `Ctrl+Alt+Space`，并写入日志
-- **停顿自动结束**：Silero VAD 判断说完停顿约 0.5 秒自动收尾，也可以随时按 `Ctrl+Space` 手动结束
+- **停顿自动结束**：Silero VAD 判断说完停顿约 1.5 秒自动收尾，也可以随时按 `Ctrl+Space` 手动结束
 - **口语标点 / 口指令**：说“逗号、句号、换行”自动转标点；句尾说“，发送”“，填入”直接执行；说“取消”撤回
 - **识别完直接落进输入框**：不再弹预览再点“填入”；文字直接出现在当前输入框，直接改、按 `Enter` 发送
 - 开始/结束有轻微提示音，可关闭
@@ -118,7 +118,7 @@ setx KIMI_VOICE_HOME "D:\你的路径\KimiVoice"
 
 1. 按 `Ctrl+Space`（或点输入框右上角的麦克风）开始，会听到一声轻提示音
 2. 说话时面板会实时显示部分文字
-3. 说完停顿约 0.5 秒自动结束；也可以再按 `Ctrl+Space` 立即结束
+3. 说完停顿约 1.5 秒自动结束；也可以再按 `Ctrl+Space` 立即结束。如果 1.5 秒还会打断你，把 `vad_min_silence_ms` 调到 `2500`
 4. 文字**直接出现在当前输入框**里；直接在输入框修改，按 `Enter` 发送
 5. 句尾说“，发送”会直接填入并回车；“，填入”只填入；说“取消 / 算了”放弃
 
@@ -194,14 +194,14 @@ auto_send = true
 | `audio.sample_rate` | `16000` | 采样率 |
 | `audio.device` | 空 | 输入设备名；空为系统默认 |
 | `audio.auto_stop` | `true` | 说完停顿后自动结束 |
-| `audio.silence_ms` | `850` | 音量 VAD 的静音阈值（Silero 不可用时） |
-| `audio.min_speech_ms` | `350` | 音量 VAD 的最短说话时长（Silero 不可用时） |
+| `audio.silence_ms` | `1500` | 音量 VAD 的静音阈值（Silero 不可用时） |
+| `audio.min_speech_ms` | `500` | 音量 VAD 的最短说话时长（Silero 不可用时） |
 | `audio.level_threshold` | `0.012` | 音量 VAD 的安静阈值（Silero 不可用时） |
 | `audio.max_seconds` | `30` | 单次录音上限 |
 | `audio.vad_model` | `models/silero-vad/silero_vad.onnx` | Silero VAD 模型路径 |
 | `audio.vad_threshold` | `0.5` | Silero VAD 灵敏度 |
-| `audio.vad_min_silence_ms` | `500` | Silero VAD 静音多久算说完 |
-| `audio.vad_min_speech_ms` | `250` | Silero VAD 最短说话时长 |
+| `audio.vad_min_silence_ms` | `1500` | Silero VAD 静音多久算说完；觉得打断就调到 2500 |
+| `audio.vad_min_speech_ms` | `350` | Silero VAD 最短说话时长 |
 | `audio.cues` | `true` | 开始/结束提示音 |
 | `audio.cue_volume` | `0.08` | 提示音音量 |
 | `asr.model_dir` | `models/sense-voice` | 模型目录 |
