@@ -9,3 +9,11 @@ build/
 
 dist/*
 !dist/kimi-voice.zip
+
+go/*.exe
+go/*.dll
+tools/mingw.zip
+tools/mingw64/
+tools/gopath/
+tools/gomodcache/
+tools/gocache/
