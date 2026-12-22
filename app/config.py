@@ -49,6 +49,8 @@ class Config:
     lexicon_path: Path
     auto_send: bool
     direct_insert: bool
+    anchor_x_ratio: float
+    anchor_bottom: int
 
 
 def load_config(path: Path = CONFIG_PATH) -> Config:
@@ -100,4 +102,6 @@ def load_config(path: Path = CONFIG_PATH) -> Config:
         lexicon_path=lexicon_path,
         auto_send=bool(inject.get("auto_send", False)),
         direct_insert=bool(inject.get("direct_insert", True)),
+        anchor_x_ratio=float(inject.get("anchor_x_ratio", 0.45)),
+        anchor_bottom=int(inject.get("anchor_bottom", 62)),
     )

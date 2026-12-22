@@ -1340,9 +1340,28 @@ class OverlayController(QObject):
         self._position_panel()
         logical = self._logical_rect()
         scale = max(1.0, self.button.devicePixelRatioF())
+        width = max(1, logical.right - logical.left)
+        height = max(1, logical.bottom - logical.top)
+        click_x = logical.left + int(width * self.config.anchor_x_ratio)
+        click_y = logical.bottom - self.config.anchor_bottom
+        click_x = max(logical.left + 20, min(click_x, logical.right - 20))
+        click_y = max(logical.top + 20, min(click_y, logical.bottom - 20))
+        button_left = self.button.x()
+        button_top = self.button.y()
+        button_right = button_left + self.button.width()
+        button_bottom = button_top + self.button.height()
+        if button_left - 8 <= click_x <= button_right + 8 and button_top - 8 <= click_y <= button_bottom + 8:
+            click_x = max(logical.left + 20, button_left - self.button.width() - 24)
         click_point = (
-            int((logical.left + logical.width // 2) * scale),
-            int((self.button.y() + self.button.height() // 2) * scale),
+            int(click_x * scale),
+            int(click_y * scale),
+        )
+        log.info(
+            "inject click=%s logical_rect=%s ratio=%.2f bottom=%s",
+            click_point,
+            (logical.left, logical.top, logical.right, logical.bottom),
+            self.config.anchor_x_ratio,
+            self.config.anchor_bottom,
         )
         self._inject_worker = InjectWorker(
             self.window.hwnd,

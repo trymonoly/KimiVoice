@@ -309,6 +309,9 @@ def window_below(hwnd: int, x: int, y: int, skip_pid: int = 0) -> int:
 
 def focus_window(hwnd: int) -> bool:
     target = wintypes.HWND(hwnd)
+    if user32.IsIconic(target):
+        user32.ShowWindow(target, 9)
+        time.sleep(0.15)
     foreground = user32.GetForegroundWindow()
     if foreground and int(foreground) == int(hwnd):
         return True

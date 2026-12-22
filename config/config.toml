@@ -36,3 +36,5 @@ use_itn = true
 [inject]
 auto_send = false
 direct_insert = true
+anchor_x_ratio = 0.45
+anchor_bottom = 62
