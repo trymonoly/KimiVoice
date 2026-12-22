@@ -1341,7 +1341,6 @@ class OverlayController(QObject):
         logical = self._logical_rect()
         scale = max(1.0, self.button.devicePixelRatioF())
         width = max(1, logical.right - logical.left)
-        height = max(1, logical.bottom - logical.top)
         click_x = logical.left + int(width * self.config.anchor_x_ratio)
         click_y = logical.bottom - self.config.anchor_bottom
         click_x = max(logical.left + 20, min(click_x, logical.right - 20))
